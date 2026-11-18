@@ -72,23 +72,15 @@ export const musicPlayerConfig: MusicPlayerConfig = {
 	// 2. 或者直接填入歌词字符串内容
 	// lrc: "[00:00.00]歌词内容...",
 	local: {
-		playlist: [
-			{
-				name: "迷途羔羊",
-				artist: "张震岳/大渊(顽童MJ116)",
-				url: "/assets/music/迷途羔羊.mp3",
-				cover:
-					"https://p1.music.126.net/b1eSBbx2Yia0k89ocfOnjQ==/18677404023325159.jpg?param=130y130",
-				lrc: "/assets/music/lrc/迷途羔羊.lrc",
-			},
-			{
-				name: "Shots (Broiler Remix)",
-				artist: "Imagine Dragons、Broiler",
-				url: "/assets/music/Imagine Dragons、Broiler - Shots (Broiler Remix).mp3",
-				cover:
-					"https://163.hyc.moe/?server=netease&type=pic&id=2942293116060555",
-				lrc: "/assets/music/lrc/Shots (Broiler Remix).lrc",
-			},
-		],
+		// TODO: 填入你自己的音乐文件（放到 public/assets/music/ 下），或改用 mode: "meting"
+		// 示例：
+		// {
+		// 	name: "歌曲名",
+		// 	artist: "歌手",
+		// 	url: "/assets/music/your-song.mp3",
+		// 	cover: "/assets/music/cover/your-cover.jpg",
+		// 	lrc: "/assets/music/lrc/your-song.lrc",
+		// },
+		playlist: [],
 	},
 };

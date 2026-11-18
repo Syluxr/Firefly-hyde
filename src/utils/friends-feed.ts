@@ -39,9 +39,17 @@ async function loadOwnSiteFeedItems(): Promise<
 	}
 }
 
-const FETCH_TIMEOUT_MS = 8000;
-const FETCH_RETRY_ATTEMPTS = 3;
+const FETCH_TIMEOUT_MS = 5000;
+const FETCH_RETRY_ATTEMPTS = 2;
 const FETCH_RETRY_DELAY_MS = 350;
+/**
+ * 整轮抓取的构建预算（毫秒）。
+ * 友链数量多时，单个站点最坏耗时为 attempts × timeoutMs，
+ * 乘上并发波次后会轻易吃掉几分钟构建时间。
+ * 超过预算后剩余站点直接回落快照缓存，保证构建可预测地结束。
+ * 需要完整刷新时用 `pnpm refresh-friends-feed`（不受预算限制）。
+ */
+const FETCH_BUDGET_MS = 30_000;
 const MAX_FEED_LENGTH = 1_500_000;
 const MAX_ITEMS_PER_FRIEND = 6;
 const FRIENDS_FEED_SNAPSHOT_FILE = join(
@@ -58,10 +66,13 @@ const DEFAULT_FEED_PATHS = [
 ];
 
 /**
- * 远程友链接口（Supabase 边缘函数，见 scripts/hyde-Supabase-friends.js）。
+ * 远程友链接口（Supabase 边缘函数，见 scripts/ 下的友链管理脚本）。
  * 与本地友链的区别：数据在运行时由该接口下发，字段为驼峰命名。
+ *
+ * TODO: 填入你自己部署的边缘函数地址；留空则完全不启用「远程友链」功能，
+ * 只展示 src/config/friendsConfig.ts 里的本地友链（页面会自动隐藏远程卡片）。
  */
-export const REMOTE_FRIENDS_API_URL = "https://seasir.top/api/friends";
+export const REMOTE_FRIENDS_API_URL = "";
 
 export type FriendFeedItem = {
 	friendTitle: string;
@@ -98,6 +109,8 @@ export type FriendsFeedOptions = {
 	attempts?: number;
 	/** 是否把本次抓取结果写入快照文件 */
 	writeSnapshot?: boolean;
+	/** 整轮抓取的时间预算（毫秒），超时后剩余站点直接走缓存；0 表示不限 */
+	budgetMs?: number;
 };
 
 type FeedDocument = {
@@ -235,6 +248,8 @@ export async function fetchRemoteFriends(
 	options: { timeoutMs?: number } = {},
 ): Promise<RemoteFriendLink[]> {
 	const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
+	// 未配置接口地址时不发请求，直接返回空列表（远程友链功能未启用）
+	if (!apiUrl) return [];
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	try {
@@ -558,14 +573,23 @@ async function writeFriendsFeedSnapshot(records: FeedRecord[]): Promise<void> {
 async function fetchText(
 	url: string,
 	accept: string,
-	requestOptions: { timeoutMs: number; attempts: number },
+	requestOptions: { timeoutMs: number; attempts: number; deadline?: number },
 ): Promise<FeedDocument | null> {
 	for (let attempt = 1; attempt <= requestOptions.attempts; attempt += 1) {
+		// 超出整轮预算后不再发起新的尝试，直接把本次抓取判定为失败，
+		// 由调用方回落到快照缓存。
+		const deadline = requestOptions.deadline ?? 0;
+		if (deadline > 0 && Date.now() >= deadline) return null;
+
 		const controller = new AbortController();
-		const timeout = setTimeout(
-			() => controller.abort(),
-			requestOptions.timeoutMs,
-		);
+		const effectiveTimeout =
+			deadline > 0
+				? Math.min(
+						requestOptions.timeoutMs,
+						Math.max(deadline - Date.now(), 500),
+					)
+				: requestOptions.timeoutMs;
+		const timeout = setTimeout(() => controller.abort(), effectiveTimeout);
 		try {
 			const response = await fetch(url, {
 				signal: controller.signal,
@@ -629,7 +653,7 @@ function findAlternateFeedUrls(html: string, siteUrl: string): string[] {
 
 async function tryFeedUrls(
 	urls: string[],
-	requestOptions: { timeoutMs: number; attempts: number },
+	requestOptions: { timeoutMs: number; attempts: number; deadline?: number },
 ): Promise<{
 	documents: FeedDocument[];
 	items: ParsedFeedItem[];
@@ -670,7 +694,7 @@ async function tryFeedUrls(
 
 async function discoverFriendFeed(
 	friend: FriendLink,
-	requestOptions: { timeoutMs: number; attempts: number },
+	requestOptions: { timeoutMs: number; attempts: number; deadline?: number },
 ) {
 	const explicitUrls = friend.rss
 		? (Array.isArray(friend.rss) ? friend.rss : [friend.rss])
@@ -725,9 +749,14 @@ async function refreshFriendsFeed(
 	options: FriendsFeedOptions = {},
 ): Promise<FriendsFeedSnapshot> {
 	const { cachedOnly = false, writeSnapshot = true } = options;
+	const budgetMs = options.budgetMs ?? FETCH_BUDGET_MS;
+	// 超过预算后不再发起新请求：剩余站点直接回落到快照缓存。
+	// 这样即使有大量站点无响应，构建耗时也有上限。
+	const deadline = cachedOnly || budgetMs <= 0 ? 0 : Date.now() + budgetMs;
 	const requestOptions = {
 		timeoutMs: options.timeoutMs ?? FETCH_TIMEOUT_MS,
 		attempts: options.attempts ?? FETCH_RETRY_ATTEMPTS,
+		deadline,
 	};
 	const previousSnapshot = await readFriendsFeedSnapshot();
 	// 朋友圈按“日历日期”过滤未来文章：构建当天的文章全部保留，
@@ -735,7 +764,7 @@ async function refreshFriendsFeed(
 	const todayKey = formatDateToYYYYMMDD(new Date());
 	const records = await mapWithConcurrency<FriendLink, FeedRecord>(
 		friends,
-		5,
+		8,
 		async (friend) => {
 			// Use this release's posts for our own feed; the live RSS may still
 			// contain a deleted article until this build has been published.
@@ -751,9 +780,12 @@ async function refreshFriendsFeed(
 					stale: false,
 				};
 			}
-			const result = cachedOnly
-				? null
-				: await discoverFriendFeed(friend, requestOptions);
+			// 预算耗尽后不再发起网络请求，直接落到下面的快照缓存分支
+			const withinBudget = deadline <= 0 || Date.now() <= deadline;
+			const result =
+				cachedOnly || !withinBudget
+					? null
+					: await discoverFriendFeed(friend, requestOptions);
 			if (result) {
 				return {
 					friend,
@@ -845,7 +877,7 @@ export function loadFriendsFeed(
 ): Promise<FriendsFeedSnapshot> {
 	const key = `${Boolean(options.cachedOnly)}:${options.timeoutMs ?? ""}:${
 		options.attempts ?? ""
-	}:${JSON.stringify(
+	}:${options.budgetMs ?? ""}:${JSON.stringify(
 		friends.map((friend) => [
 			friend.siteurl,
 			friend.rss,

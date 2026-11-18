@@ -2020,7 +2020,7 @@ const commentPathList = [...commentPaths, ...postPaths];
 			const provider =
 				root.querySelector("[data-recent-comments]")?.dataset?.commentProvider ||
 				"Twikoo";
-			const aiAvatarSrc = "/favicon/chaoc-tingyu-avatar-512.png?v=20260907";
+			const aiAvatarSrc = "/favicon/favicon-light-192.png";
 			if (!list) return;
 
 			const comments = getRecentCommentRows(payload)
@@ -2036,7 +2036,7 @@ const commentPathList = [...commentPaths, ...postPaths];
 						record.url || record.path || record.__path,
 					);
 					const commentHref = getCommentHref(page.href, record.objectId || record.id);
-					return { record, nick, text, insertedAt, page, commentHref, isAi: nick === "小爱客服" };
+					return { record, nick, text, insertedAt, page, commentHref, isAi: nick === "AI 助手" };
 				})
 				.filter(({ text }) => Boolean(text))
 					.slice(0, 8);

@@ -60,9 +60,9 @@ function json(data, status = 200, extraHeaders = {}) {
 }
 
 // === 2.1 会话令牌工具（替代浏览器原生 Basic 弹窗登录） ===
-const SESSION_COOKIE = "hyde_admin_token";
+const SESSION_COOKIE = "friends_admin_token";
 // 令牌签名密钥：基于管理员密码派生，修改密码后旧令牌自动失效
-const SESSION_SECRET = `hyde-edge-${ADMIN_PASS}`;
+const SESSION_SECRET = `friends-edge-${ADMIN_PASS}`;
 // 登录页 / 登录接口 / 退出接口为公开路径，无需鉴权
 const PUBLIC_ADMIN_PATHS = new Set([
   `${ADMIN_PREFIX}/login`,
@@ -307,7 +307,7 @@ async function sendPushNotice(title, content) {
                     content: "访问后台管理",
                     tag: "lark_md",
                   },
-                  url: "https://seasir.top/api/admin",
+                  url: "/api/admin",
                   type: "default",
                   value: {},
                 },
@@ -532,8 +532,8 @@ function loginHtml() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>管理后台登录 · Hyde 友链审核</title>
-<link rel="icon" href="https://seasir.top/favicon/favicon.ico" type="image/x-icon" />
+<title>管理后台登录 · 友链审核</title>
+<link rel="icon" href="/favicon/favicon.ico" type="image/x-icon" />
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f5fa" />
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1b2a" />
 <meta name="color-scheme" content="light dark" />
@@ -772,7 +772,7 @@ html.dark .theme-toggle .icon-sun { display: none; }
     </button>
     <div class="brand">
       <h1>管理后台登录</h1>
-      <p>Hyde 友链审核系统</p>
+      <p>友链审核系统</p>
     </div>
 
     <div class="alert" id="alert" role="alert">
@@ -833,7 +833,7 @@ html.dark .theme-toggle .icon-sun { display: none; }
       </button>
     </form>
 
-    <div class="card-footer">© Hyde 友链审核系统 · 请使用管理员账号登录</div>
+    <div class="card-footer">© 友链审核系统 · 请使用管理员账号登录</div>
   </div>
 
   <div class="modal-overlay" id="forgotModal">
@@ -1000,8 +1000,8 @@ function adminHtml() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hyde友链审核管理后台</title>
-<link rel="icon" href="https://seasir.top/favicon/favicon.ico" type="image/x-icon" />
+<title>友链审核管理后台</title>
+<link rel="icon" href="/favicon/favicon.ico" type="image/x-icon" />
 <link rel="preconnect" href="https://unpkg.com" crossorigin />
 <link rel="stylesheet" href="//unpkg.com/element-plus/dist/index.css" media="print" onload="this.media='all'" />
 <link rel="stylesheet" href="//unpkg.com/element-plus/theme-chalk/dark/css-vars.css" media="print" onload="this.media='all'" />

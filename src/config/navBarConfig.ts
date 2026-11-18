@@ -135,16 +135,11 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 				url: "/analytics/",
 				icon: "material-symbols:monitoring-rounded",
 			},
-			{
-				name: "Umami统计",
-				url: "https://umami.seasir.top/share/cp5SqrNUOxbulLZt/seasir.top",
-				external: true,
-				icon: "fa7-solid:chart-simple",
-			},
 		],
 	});
 
 	// 自定义导航栏链接
+	// TODO: 把这里换成你自己的社交账号；不需要可以整段删除
 	links.push({
 		name: "链接",
 		url: "#",
@@ -153,28 +148,10 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 		children: [
 			{
 				name: "GitHub",
-				url: "https://github.com/Seasir-Hyde/Firefly-hyde",
+				url: "https://github.com/your-github-username",
 				external: true,
 				icon: "fa7-brands:github",
 			},
-			{
-				name: "Gitee",
-				url: "https://gitee.com/SeasirHyde",
-				external: true,
-				icon: "fa7-brands:gitee",
-			},
-			{
-				name: "CNB",
-				url: "https://cnb.cool/W3C/Hyde/Firefly-hyde",
-				external: true,
-				icon: "tdesign:logo-cnb-filled",
-			},
-			// {
-			// 	name: "QQ交流群",
-			// 	url: "https://qq.com",
-			// 	external: true,
-			// 	icon: "fa7-brands:qq",
-			// },
 		],
 	});
 
@@ -188,13 +165,13 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 	// 	children: [
 	// 		{
 	// 			name: "GitHub",
-	// 			url: "https://github.com/CuteLeaf/Firefly",
+	// 			url: "https://github.com/your-github-username",
 	// 			external: true,
 	// 			icon: "fa7-brands:github",
 	// 		},
 	// 		{
 	// 			name: "Bilibili",
-	// 			url: "https://space.bilibili.com/38932988",
+	// 			url: "https://space.bilibili.com/your-uid",
 	// 			external: true,
 	// 			icon: "fa7-brands:bilibili",
 	// 		},

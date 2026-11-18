@@ -133,7 +133,8 @@ function serializeMenus(menus: Props["config"]["menus"]) {
 		home: () => (window.location.href = "/"),
 		scrollToTop: () => window.scrollTo({ top: 0, behavior: "smooth" }),
 		sleep: (widget) => widget.sleep(),
-		github: () => window.open("https://github.com/CuteLeaf/Firefly", "_blank"),
+		// TODO: 换成你自己的仓库地址；不需要可删除此菜单项
+		github: () => window.open("https://github.com/your-github-username", "_blank"),
 		switchModel: (widget) => {
 			const container = document.getElementById("l2d-widget-container");
 			const models = JSON.parse(container?.dataset.models || "[]");

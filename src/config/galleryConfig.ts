@@ -2,38 +2,24 @@ import type { GalleryConfig } from "@/types/galleryConfig";
 
 // 相册配置
 export const galleryConfig: GalleryConfig = {
-	// 相册列表
+	// 相册列表（当前为空，页面会显示空状态）
 	albums: [
-		// 支持jpg/png/webp/avif/gif格式
-		// id: 相册唯一标识符（用于目录命名和URL路径），比如设置：id: "firefly-2026", 对应 public/gallery/firefly-2026/目录
-		// cover: 手动指定封面图（可选，不填会把cover.*文件作为封面图，如果没有cover.*文件，则使用第一张图片作为封面图）
-		// name: 相册名称
-		// description: 相册描述
-		// location: 相册拍摄地点
-		// date: 相册日期，格式为 YYYY-MM-DD，用于排序和显示
-		// tags: 相册标签，用于分类和过滤
-		// password: 访问密码，设置后需要输入密码才能查看相册内容（可选）
-		// passwordHint: 密码提示，设置后在输入密码错误时显示（可选，需配合password使用）
-		// 每添加一个数组项就相当于添加了一个相册，记得在 public/gallery/ 目录下创建对应的子目录并放入图片
-		{
-			id: "scenery",
-			name: "风景",
-			description: "风景相册",
-			location: "六片山",
-			date: "2026-05-06",
-			tags: ["山", "风景"],
-		},
-		{
-			id: "Mount Sanqing",
-			name: "三清山",
-			description:
-				"三清山相册",
-			location: "三清山",
-			date: "2026-07-04",
-			tags: ["爬山", "三清山"],
-			password: "260704",
-			passwordHint: "示例密码	xx",
-		},
+		// 添加相册的步骤：
+		// 1. 在 public/gallery/ 下新建子目录，目录名与下方 id 一致，例如 public/gallery/my-trip/
+		// 2. 把图片放进去（支持 jpg/png/webp/avif/gif）
+		// 3. 打开下面这段注释，按需修改后保存
+		//
+		// {
+		// 	id: "my-trip",              // 唯一标识，也对应 public/gallery/ 下的目录名
+		// 	name: "我的旅行",            // 相册名称
+		// 	description: "一次短途旅行", // 相册描述
+		// 	location: "某地",            // 拍摄地点
+		// 	date: "2026-01-01",          // 日期，格式 YYYY-MM-DD，用于排序
+		// 	tags: ["旅行"],              // 标签，用于分类和过滤
+		// 	// cover: "/gallery/my-trip/cover.jpg",  // 可选，手动指定封面图
+		// 	// password: "",             // 可选，设置后需输入密码查看
+		// 	// passwordHint: "",         // 可选，密码提示
+		// },
 	],
 
 	// 瀑布流最小列宽(px)，浏览器根据容器宽度自动计算列数，默认 240

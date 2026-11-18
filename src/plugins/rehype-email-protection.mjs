@@ -1,7 +1,7 @@
 import { h } from "hastscript";
 import { visit } from "unist-util-visit";
 
-// 来自霞葉： https://kasuha.com/posts/fuwari-enhance-ep1/
+// 思路参考 Fuwari 社区增强插件（邮箱混淆方案）
 
 /**
  * 加密 mailto 链接以保护邮箱地址免受爬虫抓取的 rehype 插件

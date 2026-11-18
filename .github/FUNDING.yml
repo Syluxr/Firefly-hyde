@@ -1,5 +1,16 @@
-# ko_fi
-ko_fi: cuteleaf
+# 赞助配置
+# 文档: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/displaying-a-sponsor-button-in-your-repository
+#
+# 如需开启赞助按钮，取消下面相应注释并填入你自己的账号。
+# 不配置时保留本文件为空即可（无赞助按钮）。
 
-# 爱发电（推荐国内用户）
-custom: ['https://ifdian.net/a/cuteleaf']
+# github: your-github-username
+
+# ko_fi: your-kofi-username
+
+# patreon: your-patreon-username
+
+# open_collective: your-collective
+
+# 自定义赞助链接（最多 4 个）
+# custom: ['https://your-domain.com/sponsor/']

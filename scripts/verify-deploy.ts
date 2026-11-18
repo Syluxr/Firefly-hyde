@@ -112,7 +112,7 @@ async function main(): Promise<void> {
 		);
 		process.exit(1);
 	}
-	const siteUrl = (local.siteUrl ?? "https://seasir.top").replace(/\/+$/, "");
+	const siteUrl = (local.siteUrl ?? "http://localhost:4321").replace(/\/+$/, "");
 	const expected = local.commit;
 	console.log(
 		`[部署校验] 目标站点 ${siteUrl}，期望版本 ${expected}，最多重试 ${retries} 次（间隔 ${intervalMs}ms）`,

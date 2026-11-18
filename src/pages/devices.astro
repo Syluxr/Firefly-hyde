@@ -17,6 +17,10 @@ if (!siteConfig.pages.devices) {
 // 设备数据
 const devices = devicesData;
 const brands = Object.keys(devices);
+// 所有分类都没有设备时，页面显示空状态
+const hasNoDevices = brands.every(
+	(brand) => (devices[brand] ?? []).length === 0,
+);
 const viewDetailsText = i18n(I18nKey.devicesViewDetails);
 ---
 
@@ -73,6 +77,29 @@ const viewDetailsText = i18n(I18nKey.devicesViewDetails);
 								viewDetailsText={viewDetailsText}
 							/>
 						))
+				}
+				{
+					/* 未配置任何设备时显示空状态，避免页面只剩标题 */
+					hasNoDevices && (
+						<div class="devices-empty col-span-full flex flex-col items-center justify-center py-16 text-neutral-400 dark:text-neutral-500">
+							<svg
+								class="mb-4"
+								width="64"
+								height="64"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+							>
+								<rect x="2" y="4" width="20" height="14" rx="2" />
+								<path d="M8 21h8M12 18v3" />
+							</svg>
+							<p class="text-lg">暂无设备</p>
+							<p class="mt-2 text-sm">
+								请在 src/data/devices.ts 中添加你的设备
+							</p>
+						</div>
+					)
 				}
 			</div>
 

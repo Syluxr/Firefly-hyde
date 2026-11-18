@@ -237,10 +237,12 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件专属配置（广告内容直接在此配置）
 			specificConfig: {
 				ad: {
+					// TODO: 换成你自己的广告图与链接，然后把本组件上方 enable 改为 true
+					// 图片放到 public/assets/images/ad/ 下，路径以 /assets/... 开头
 					image: {
-						src: "/assets/images/ad/ad1.webp",
+						src: "/assets/images/ad/ad-placeholder.webp",
 						alt: "广告横幅",
-						link: "https://haoka.lot-ml.com/plugreg.html?agentid=1423316",
+						link: "https://your-domain.com",
 						external: true,
 					},
 					// 是否允许关闭广告

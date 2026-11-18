@@ -54,39 +54,28 @@ const pages = resolvePageToggles({
 
 export const siteConfig: SiteConfig = {
 	// 站点标题
-	title: "Hyde Blog",
+	// TODO: 改成你的站点名称
+	title: "My Blog",
 
 	// 站点副标题
-	subtitle: "人心中的成见是一座大山",
+	// TODO: 改成你的副标题
+	subtitle: "这里填站点副标题",
 
 	// 站点 URL
-	site_url: "https://seasir.top",
+	// TODO: 改成你的正式域名（含协议，末尾不要带 /），影响 RSS、OG、站点地图等绝对链接
+	site_url: "https://your-domain.com",
 
 	// 站点描述
-	description:
-		"Hyde 是一个记录折腾博客搭建教程、分享教程、随笔感悟，技术探索与生活记录，都在这里。",
+	// TODO: 改成你的站点描述
+	description: "这里填站点描述，会用于 SEO 和社交分享卡片。",
 
 	// 站点关键词
 	keywords: [
-		"Hyde",
-		"个人博客主题",
+		"个人博客",
 		"Astro",
-		"ACGN",
-		"博客",
 		"技术博客",
 		"静态博客",
-		"现代化博客",
-		"内容创作者",
-		"开源主题",
-		"番组追踪",
-		"技术分享",
-		"生活点滴",
-		"建站记录",
-		"技术折腾",
-		"个人博客",
-		"日常随笔",
-		"生活相册",
-		"折腾日记",
+		"生活记录",
 	],
 
 	// 主题色
@@ -142,7 +131,8 @@ export const siteConfig: SiteConfig = {
 			alt: "🍀",
 		},
 		// 导航栏标题
-		title: "Hyde",
+		// TODO: 改成你的站点名（可与 title 不同，这里显示在导航栏 Logo 右侧）
+		title: "My Blog",
 		// 全宽导航栏，导航栏是否占满屏幕宽度
 		widthFull: true,
 		// 导航菜单对齐方式，left：左对齐，center：居中
@@ -180,10 +170,10 @@ export const siteConfig: SiteConfig = {
 		},
 	},
 	// 说说页面封面配置（微信朋友圈风格）
+	// TODO: 放入你自己的封面图到 public/ 或 src/assets/ 后填入路径，再改为 enable: true
 	momentsCover: {
-		enable: true,
-		image:
-			"https://ph.0824.uk/file/博客横屏封面/1780635498430_mmexport1774845895097.jpg",
+		enable: false,
+		image: "",
 	},
 
 	// 分类导航栏开关，在首页和归档页顶部显示分类快捷导航
@@ -311,21 +301,26 @@ export const siteConfig: SiteConfig = {
 	// ── Bilibili配置 ──────────────────────────────────
 	bilibili: {
 		// 你的 Bilibili 用户 UID
-		uid: "38932988",
+		// TODO: 填入你自己的 UID；留空则追番页无数据
+		uid: "",
 	},
 
 	// ── 番组计划bangumi配置 ──────────────────────────────────
 	bangumi: {
 		// Bangumi用户ID
-		userId: "1143164",
+		// TODO: 填入你自己的 Bangumi 用户 ID；留空则跳过抓取
+		userId: "",
 		// 数据模式：static=构建时获取，dynamic=客户端实时获取
 		// static 模式在构建时获取数据并静态渲染，部署后数据不更新
 		// dynamic 模式在浏览器中实时请求 API，始终显示最新数据
 		mode: "dynamic",
 		// Bangumi API 地址
-		apiUrl: "https://api.bangumi.pro",
-		// 详情页地址
-		subjectBaseUrl: "https://api.bangumi.pro/subject/",
+		// 注意：api.bangumi.pro 已无 DNS 记录（NXDOMAIN），构建期必然 ENOTFOUND，
+		// 因此改用公开镜像 bgmapi.anibt.net（接口兼容 bgm.tv 的 /v0 规范）。
+		// 自建反代时直接替换此地址即可。
+		apiUrl: "https://bgmapi.anibt.net",
+		// 详情页地址（镜像只提供 API，条目页仍指向官方站点）
+		subjectBaseUrl: "https://bgm.tv/subject/",
 		// 条目类型排序，数组中的类型将按顺序优先展示
 		// 可选值: "anime" | "book" | "music" | "game" | "real" (暂不支持"real"类型)
 		// 未列出的类型将按默认顺序排在后面
@@ -341,7 +336,8 @@ export const siteConfig: SiteConfig = {
 	// ── VNDB配置 ──────────────────────────────────
 	vndb: {
 		// VNDB 用户 ID
-		userId: "u358128",
+		// TODO: 填入你自己的 VNDB 用户 ID（形如 u123456）；留空则跳过抓取
+		userId: "",
 		// 数据模式：static=构建时获取，dynamic=客户端实时获取
 		// static 模式在构建时获取数据并静态渲染，部署后数据不更新
 		// dynamic 模式在浏览器中实时请求 API，始终显示最新数据
@@ -361,9 +357,11 @@ export const siteConfig: SiteConfig = {
 	// ── MyAnimeList配置 ──────────────────────────────────
 	mal: {
 		// MyAnimeList 用户名（列表需为公开状态，私密列表无法读取）
-		username: "cuteleaf",
+		// TODO: 填入你自己的 MAL 用户名；留空则跳过抓取
+		username: "",
 		// MyAnimeList Client ID，在 https://myanimelist.net/apiconfig 注册免费应用后获取
-		clientId: "	0ef34371450f9c6c809deaadec6aa8f3",
+		// TODO: 填入你自己的 Client ID（原模板自带的 ID 已移除）
+		clientId: "",
 		// MAL API 地址
 		apiUrl: "https://api.myanimelist.net/v2",
 		// 动画条目详情页地址，末尾需要带 /
@@ -376,9 +374,10 @@ export const siteConfig: SiteConfig = {
 
 	// 音乐配置
 	music: {
+		// TODO: 换成你自己的网易云歌单 ID
 		playlists: [
 			{
-				id: "8056096645",
+				id: "",
 				name: "我的收藏",
 				server: "netease",
 				type: "playlist",

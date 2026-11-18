@@ -74,13 +74,14 @@ export const booknavConfig: BooknavGroup[] = [
 		desc: "好用的开源项目",
 		weight: 90,
 		items: [
-			{
-				title: "Firefly",
-				url: "https://github.com/CuteLeaf/Firefly",
-				desc: "清晰美观的 Astro 个人博客主题模板",
-				icon: "/favicon/firefly-32.png",
-				weight: 10,
-			},
+			// TODO: 换成你自己收藏的开源项目
+			// {
+			// 	title: "项目名",
+			// 	url: "https://github.com/your-username/repo",
+			// 	desc: "一句话描述",
+			// 	icon: "/favicon/favicon.ico",
+			// 	weight: 10,
+			// },
 		],
 	},
 	{
@@ -138,19 +139,14 @@ export const booknavConfig: BooknavGroup[] = [
 		desc: "文档、教程与阅读",
 		weight: 70,
 		items: [
-			{
-				title: "Firefly Docs",
-				url: "https://docs-firefly.cuteleaf.cn",
-				desc: "Firefly 主题模板文档",
-				icon: "https://docs-firefly.cuteleaf.cn/logo.png",
-				weight: 10,
-			},
-			{
-				title: "夏夜流萤",
-				url: "https://blog.cuteleaf.cn",
-				desc: "飞萤之火自无梦的长夜亮起",
-				weight: 9,
-			},
+			// TODO: 换成你自己常看的文档站点
+			// {
+			// 	title: "文档名",
+			// 	url: "https://docs.example.com",
+			// 	desc: "文档简介",
+			// 	icon: "https://docs.example.com/logo.png",
+			// 	weight: 10,
+			// },
 		],
 	},
 ];

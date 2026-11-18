@@ -4,15 +4,18 @@ export const profileConfig: ProfileConfig = {
 	// 头像
 	// 图片路径支持三种格式：
 	// 1. public 目录（以 "/" 开头，不优化）："/assets/images/avatar.webp"
-	// 2. src 目录（不以 "/" 开头，自动优化但会增加构建时间，推荐）："assets/images/avatar.webp"
+	// 2. src 目录（不以 "/" 开头，自动优化但会增加构建时间，推荐）："assets/images/avatar.avif"
 	// 3. 远程 URL："https://example.com/avatar.jpg"
+	// TODO: 换成你自己的头像
 	avatar: "assets/images/avatar.avif",
 
 	// 名字
-	name: "Hyde",
+	// TODO: 换成你的名字
+	name: "Your Name",
 
 	// 个人签名
-	bio: "Hello, I'm Hyde.",
+	// TODO: 换成你的签名
+	bio: "Hello, I'm Your Name.",
 
 	// 链接配置
 	// 已经预装的图标集：fa7-brands，fa7-regular，fa7-solid，material-symbols，simple-icons
@@ -20,35 +23,24 @@ export const profileConfig: ProfileConfig = {
 	// 如果想使用尚未包含相应的图标集，则需要安装它
 	// `pnpm add @iconify-json/<icon-set-name>`
 	// showName: true 时显示图标和名称，false 时只显示图标
+	// TODO: 下面全部改成你自己的账号，不需要的条目整段删除
 	links: [
 		{
 			name: "GitHub",
 			icon: "fa7-brands:github",
-			url: "https://github.com/Seasir-Hyde/Firefly-hyde",
+			url: "https://github.com/your-github-username",
 			showName: false,
 		},
 		{
 			name: "Email",
 			icon: "fa7-solid:envelope",
-			url: "mailto:seasir666@gmail.com",
+			url: "mailto:your@email.com",
 			showName: false,
 		},
 		{
 			name: "RSS",
 			icon: "fa7-solid:rss",
 			url: "/rss/",
-			showName: false,
-		},
-		{
-			name: "cnb",
-			icon: "tdesign:logo-cnb-filled",
-			url: "https://cnb.cool/W3C/Hyde/Firefly-hyde",
-			showName: false,
-		},
-		{
-			name: "Tiktok",
-			icon: "logos:tiktok-icon",
-			url: "https://www.douyin.com/user/MS4wLjABAAAAoIBlbHDCTxYvAj6GIPv_n3ntPDrzrrulI_mi-okG_TM?from_tab_name=main",
 			showName: false,
 		},
 	],

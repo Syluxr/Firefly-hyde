@@ -111,9 +111,11 @@ const remoteFriendLinks = remoteFriends.map(remoteFriendToFriendLink);
 const remoteFeed = remoteFriends.length
 	? await loadFriendsFeed(remoteFriendLinks, {
 			cachedOnly: import.meta.env.DEV,
-			// 远程友链数量多且多为小站，收紧超时与重试次数，避免拖慢构建
+			// 远程友链数量多且多为小站，收紧超时、重试与整轮预算，
+			// 保证「本地友链 + 远程友链」两轮抓取的构建耗时都有硬上限
 			timeoutMs: 5000,
 			attempts: 2,
+			budgetMs: 15_000,
 		})
 	: null;
 // 页面顶部统计：本地配置 + 远程接口下发，按归一化域名去重后计入总数
@@ -864,8 +866,8 @@ const copyAllOnClick = `navigator.clipboard.writeText('站点名称：${escapedS
           image.dataset.friendAvatarFallback = "true";
           image.removeAttribute("srcset");
           // 512px 头像
-          image.src = "/favicon/chaoc-tingyu-avatar-512.png?v=20260907";
-          image.alt = "小爱客服头像";
+          image.src = "/favicon/favicon-light-192.png";
+          image.alt = "默认头像";
         },
         true,
       );
@@ -1050,6 +1052,15 @@ const copyAllOnClick = `navigator.clipboard.writeText('站点名称：${escapedS
 
       // 友链接口地址由构建期注入到表单的 data 属性，避免多处硬编码
       var apiUrl = form.dataset.friendsApiUrl || '';
+
+      // 未配置远程接口时，申请表单没有可提交的目标，直接隐藏整个申请区块
+      if (!apiUrl) {
+        var applyBtnEl = document.getElementById('apply-friend-btn');
+        if (applyBtnEl) applyBtnEl.classList.add('hidden');
+        var applySteps = document.getElementById('friend-apply-steps');
+        if (applySteps) applySteps.classList.add('hidden');
+        return;
+      }
 
       // 防重复提交标记
       var isSubmitting = false;
@@ -1299,6 +1310,9 @@ const copyAllOnClick = `navigator.clipboard.writeText('站点名称：${escapedS
       var loading = document.getElementById('friends-loading');
       var grid = document.getElementById('friends-grid');
       if (!grid) return;
+
+      // 未配置远程友链接口时跳过：不展示 loading，也不发请求
+      if (!remoteFriendsApiUrl) return;
 
       if (loading) loading.classList.remove('hidden');
 

@@ -6,17 +6,20 @@ export const analyticsConfig: AnalyticsConfig = {
 	// Microsoft Clarity ID
 	microsoftClarityId: "",
 	// Umami 统计配置
+	// 迁移自模板时原作者自建的 Umami 已移除，默认留空即不加载统计脚本。
+	// 部署自己的 Umami 后，把 websiteId / scriptUrl / replaysScriptUrl /
+	// shareId / shareApiBase 填成你自己的实例信息即可。
 	umamiAnalytics: {
 		// Umami Website ID
-		websiteId: "88b3aaa0-7626-4464-aa70-f684493f5f80",
+		websiteId: "",
 		// Umami JS地址，支持使用自建
-		scriptUrl: "https://umami.seasir.top/script.js",
+		scriptUrl: "",
 		// Umami 会话回放脚本地址，支持使用自建
-		replaysScriptUrl: "https://umami.seasir.top/recorder.js",
+		replaysScriptUrl: "",
 		// 公开分享链接对应的 Share ID（仅用于读取公开统计，不要填写管理员 Token）
-		shareId: "cp5SqrNUOxbulLZt",
+		shareId: "",
 		// Umami 实例的 API 地址（自建实例指向源站根地址，不含 /api）
-		shareApiBase: "https://umami.seasir.top",
+		shareApiBase: "",
 		// 迁移前的历史累计访客/浏览量，仅用于站内展示，不会回写 Umami
 		historicalStats: {
 			visitors: 0,

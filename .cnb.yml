@@ -32,7 +32,7 @@ main:
       services:
         - docker
         - git-clone-yyds 
-    - imports: https://cnb.cool/W3C/Hyde/Firefly-Secret/-/blob/main/env.yml
+    - imports: https://cnb.cool/your-namespace/your-repo/-/blob/main/env.yml
       settings:
         user: ${SSH_USER} # SSH用户名（从环境变量获取，避免硬编码敏感信息）
         key: ${SSH_KEY} # SSH私钥（用于免密登录目标服务器，从环境变量获取）
@@ -40,7 +40,7 @@ main:
         hosts:
           - 666.666.666.666 # 目标服务器IP（要部署到的服务器地址，实际替换自己的服务器IP）
         source: /dist # 待同步的本地文件目录（阶段3构建出的静态文件目录）
-        target: /root/rsync/teek.seasir.top/dist/ # 目标服务器上的存放路径
+        target: /root/rsync/your-domain.com/dist/ # 目标服务器上的存放路径
         delete: true # 同步时删除目标路径中不存在的文件（确保目标与本地完全一致，避免冗余文件）
       docker:
         image: docker.cnb.cool/znb/images/node:22
@@ -94,7 +94,7 @@ main:
           # if: |
           #   [ "$CNB_COMMIT_MESSAGE_TITLE" = "BUILD" ]
           image: node:22
-          script: npx edgeone pages deploy ./dist --name firefly-hyde --token $EDGEONE_PAGES_API_TOKEN
+          script: npx edgeone pages deploy ./dist --name your-edgeone-project --token $EDGEONE_PAGES_API_TOKEN
         - name: 🧪 部署后状态确认
           # 轮询线上构建指纹，确认线上已更新到本次构建；
           # 不通过会以非零退出码结束流水线，由 failStages 告警。
@@ -110,7 +110,7 @@ main:
         #     auth_type: https
         #     username: ${GITEE_USERNAME}
         #     password: ${GITEE_ACCESS_TOKEN}
-        #     target_url: https://gitee.com/SeasirHyde/teek-hyde.git
+        #     target_url: https://gitee.com/your-username/your-repo.git
         #     # git_email: 'github-actions[bot]@users.noreply.github.com'
 
         # 构建知识库
@@ -135,7 +135,7 @@ main:
             # 钉钉 markdown 会把引用块内的软换行合并成空格（行尾两空格也不生效），
             # 列表项是块级元素，每个字段才会稳定地独占一行。
             content: |
-              #### 🎉 Firefly-Hyde 发布成功
+              #### 🎉 站点发布成功
               - **构建时间**: $CUSTOM_ENV_DATE_INFO
               - **构建id**: $CNB_BUILD_ID
               - **提交id**: $CNB_COMMIT_SHORT
@@ -143,7 +143,7 @@ main:
               - **提交信息**: $CNB_COMMIT_MESSAGE_TITLE
               - **提交者**: $CNB_COMMITTER
               - **仓库地址**: [点击查看]($CNB_REPO_URL_HTTPS)
-              - **我的网站**: [seasir.top](https://seasir.top/)
+              - **我的网站**: [your-domain.com](https://your-domain.com/)
 
         - name: 📢 发布通知到飞书
           image: tencentcom/feishu-message
@@ -168,7 +168,7 @@ main:
                                               "content": "访问网站 :爱慕:",
                                               "tag": "lark_md"
                                           },
-                                          "url": "https://seasir.top/",
+                                          "url": "https://your-domain.com/",
                                           "type": "default",
                                           "value": {}
                                       }
@@ -178,7 +178,7 @@ main:
                           ],
                           "header": {
                               "title": {
-                                  "content": "🚀 Firefly-Hyde 构建成功",
+                                  "content": "🚀 站点构建成功",
                                   "tag": "plain_text"
                               }
                           }
@@ -198,7 +198,7 @@ main:
             auth_type: https
             username: ${GITHUB_USERNAME}
             password: ${GITHUB_ACCESS_TOKEN}
-            target_url: https://github.com/Seasir-Hyde/Firefly-hyde.git
+            target_url: https://github.com/your-username/your-repo.git
             force: true
             # git_email: 'github-actions[bot]@users.noreply.github.com'
       # 任一阶段失败（构建 / 部署 / 部署后校验 / GitHub 镜像同步）时执行的告警阶段
@@ -216,7 +216,7 @@ main:
             # 钉钉 markdown 会把引用块内的软换行合并成空格（行尾两空格也不生效），
             # 列表项是块级元素，每个字段才会稳定地独占一行。
             content: |
-              #### ❌ Firefly-Hyde 流水线失败
+              #### ❌ 站点流水线失败
               - **失败时间**: $CUSTOM_ENV_DATE_INFO
               - **构建id**: $CNB_BUILD_ID
               - **提交id**: $CNB_COMMIT_SHORT
@@ -248,7 +248,7 @@ main:
                                       "content": "访问网站 :爱慕:",
                                       "tag": "lark_md"
                                   },
-                                  "url": "https://seasir.top/",
+                                  "url": "https://your-domain.com/",
                                   "type": "default",
                                   "value": {}
                               }
@@ -258,7 +258,7 @@ main:
                   ],
                   "header": {
                       "title": {
-                          "content": "❌ Firefly-Hyde 流水线失败",
+                          "content": "❌ 站点流水线失败",
                           "tag": "plain_text"
                       }
                   }
@@ -278,7 +278,7 @@ main:
   # ============================================================================
   "crontab: 17 8 * * *":
     - name: 🔍 友链延迟定时探测
-      imports: https://cnb.cool/W3C/Hyde/Firefly-Secret/-/blob/main/env.yml
+      imports: https://cnb.cool/your-namespace/your-repo/-/blob/main/env.yml
       runner:
         cpus: 4
       services:
@@ -313,7 +313,7 @@ main:
             fi
             git commit -m "chore: refresh friend latency snapshot"
             if [ -n "$CNB_TOKEN" ]; then
-              REMOTE_URL="https://cnb:${CNB_TOKEN}@cnb.cool/W3C/Hyde/Firefly-hyde.git"
+              REMOTE_URL="https://cnb:${CNB_TOKEN}@cnb.cool/your-namespace/your-repo.git"
             else
               REMOTE_URL="origin"
             fi
@@ -387,7 +387,7 @@ main:
                                               "content": "访问网站 :爱慕:",
                                               "tag": "lark_md"
                                           },
-                                          "url": "https://seasir.top/",
+                                          "url": "https://your-domain.com/",
                                           "type": "default",
                                           "value": {}
                                       }
@@ -458,7 +458,7 @@ main:
                                               "content": "访问网站 :爱慕:",
                                               "tag": "lark_md"
                                           },
-                                          "url": "https://seasir.top/",
+                                          "url": "https://your-domain.com/",
                                           "type": "default",
                                           "value": {}
                                       }

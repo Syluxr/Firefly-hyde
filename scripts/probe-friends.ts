@@ -118,7 +118,7 @@ function decodeHtmlEntities(value: string): string {
 
 /**
  * 还原 JSON / JS 字符串里的斜杠转义。
- * Nuxt 等前端框架的内联 payload 会把 URL 写成 `https:\u002F\u002Fseasir.top`，
+ * Nuxt 等前端框架的内联 payload 会把 URL 写成 `https:\u002F\u002Fexample.com`，
  * 不还原的话既不是合法链接，也无法与本站主机名比对。
  */
 function decodeEscapedSlashes(value: string): string {
@@ -758,7 +758,7 @@ type ProbeSummary = {
 	overThreshold?: string[];
 	/** 达到告警阈值的站点总数 */
 	overThresholdCount?: number;
-	/** 本站延迟（形如 seasir.top(832ms)），未探测到时为 "-" */
+	/** 本站延迟（形如 your-domain.com(832ms)），未探测到时为 "-" */
 	ownSite?: string;
 	/** 本站是否越过绿色区间上限 */
 	ownAlerting?: boolean;
@@ -1160,7 +1160,7 @@ async function probeFriends(): Promise<void> {
 	console.info(
 		`[友链探测] 延迟分位：p50 ${latencyStats?.p50 ?? "-"}ms / p95 ${latencyStats?.p95 ?? "-"}ms / max ${latencyStats?.max ?? "-"}ms（${latencyStats?.sampled ?? 0} 个有效样本）`,
 	);
-	// 常态化告警只针对本站：它直接对应「Hyde Blog 832ms」这类徽章指标，
+	// 常态化告警只针对本站：它直接对应「本站 832ms」这类徽章指标，
 	// 且是本仓库唯一能通过缓存/构建优化改善的站点。
 	if (ownAlerting) {
 		console.warn(

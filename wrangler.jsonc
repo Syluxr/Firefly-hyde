@@ -1,6 +1,7 @@
 {
 	// wrangler.jsonc
-    "name": "firefly-hyde",
+	// TODO: 改成你在 Cloudflare 上的 Worker 项目名
+    "name": "my-blog",
 	"compatibility_date": "2025-01-01",
 	"compatibility_flags": ["nodejs_compat"],
 	"assets": {

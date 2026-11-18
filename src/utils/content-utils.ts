@@ -228,7 +228,7 @@ async function fetchBangumiArchiveData(): Promise<ArchiveItem[]> {
 	if (!bangumiConfig) return [];
 
 	const username = bangumiConfig.userId;
-	const apiUrl = bangumiConfig.apiUrl || "https://api.bangumi.one";
+	const apiUrl = bangumiConfig.apiUrl || "https://bgmapi.anibt.net";
 
 	// 检查是否已配置用户ID
 	if (!username || username === "you-user-id" || username.trim() === "") {
@@ -252,8 +252,10 @@ async function fetchBangumiArchiveData(): Promise<ArchiveItem[]> {
 		try {
 			const url = `${apiUrl}/v0/users/${username}/collections?subject_type=${info.subjectType}&limit=50&offset=0`;
 			const response = await fetch(url, {
+				// 构建期网络请求必须有上限，避免单个接口无响应拖垮整次构建
+				signal: AbortSignal.timeout(15_000),
 				headers: {
-					"User-Agent": "YuuOuRou Blog",
+					"User-Agent": `${siteConfig.title} (RSS/Archive Fetcher)`,
 					Accept: "application/json",
 				},
 			});

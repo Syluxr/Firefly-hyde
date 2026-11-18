@@ -30,7 +30,9 @@ console.log(
 	`开始抓取 ${friends.length} 个本地友链 + ${remoteFriends.length} 个远程友链的 RSS…`,
 );
 
-const feed = await loadFriendsFeed(allFriends, { cachedOnly: false });
+// 手动刷新不受构建期时间预算限制（budgetMs: 0），否则站点较多时会有一半
+// 直接回落缓存、快照刷不干净。构建期才走 loadFriendsFeed 的默认预算。
+const feed = await loadFriendsFeed(allFriends, { cachedOnly: false, budgetMs: 0 });
 
 console.log(`完成：${feed.items.length} 条动态`);
 console.log(
