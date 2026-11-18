@@ -1,7 +1,9 @@
 # Firefly 管理后台
 
-Firefly 博客的 Web 管理后台。**已并站进主博客项目**：admin 前端走博客域名 `/admin/` 子路径（HashRouter），后端 Edge/Cloud Functions 与博客静态站同库共存、`/api/*` 同域命中，由主博客根 `package.json` 的 `build` 脚本统一构建、根 `.cnb.yml` 用 `edgeone makers deploy` 一次部署到 EdgeOne Makers 项目 `firefly-xiangfeng`。
+Firefly 博客的 Web 管理后台。**已并站进主博客项目**：admin 前端走博客域名 `/admin/` 子路径（HashRouter），后端 Edge/Cloud Functions 与博客静态站同库共存、`/api/*` 同域命中，由主博客根 `package.json` 的 `build` 脚本统一构建、根 `.cnb.yml` 用 `edgeone makers deploy` 一次部署到 EdgeOne Makers 项目 `<your-edgeone-project>`。
 完整并站方案见仓库根目录 `docs/admin-merge-plan.md`；admin 原始设计文档见 `docs/admin-console-plan.md`。
+
+> 注：上述两份设计文档未随 fork 携带进本仓库（`docs/` 下不存在），相关机制细节以各代码文件头部注释为准（如 EdgeOne 单文件零 import 约束、vendor bundle、CNB 写通道限制等）。
 
 ## 技术栈
 
@@ -31,7 +33,7 @@ admin/
 # 首次
 cd admin
 pnpm install
-edgeone makers link         # 关联 firefly-xiangfeng 项目，同步 KV 绑定与环境变量
+edgeone makers link         # 关联 <your-edgeone-project> 项目，同步 KV 绑定与环境变量
 
 # 前端 + 函数一体化联调（推荐）
 edgeone makers dev          # 默认 localhost:8088
@@ -59,7 +61,7 @@ pnpm build
 ```bash
 # 仓库根目录（本地复现需显式开启 admin 构建）
 BUILD_ADMIN=1 pnpm build        # astro build + pagefind + assemble-admin-dist（admin 并入 dist/）
-edgeone makers deploy ./dist -n firefly-xiangfeng --token $EDGEONE_PAGES_API_TOKEN
+edgeone makers deploy ./dist -n <your-edgeone-project> --token $EDGEONE_PAGES_API_TOKEN
 ```
 
 > `BUILD_ADMIN` 开关：`assemble-admin-dist.mjs` 仅在 `BUILD_ADMIN=1` 时把 admin 产物拍平进 `dist/`，否则跳过只出博客。这是为了让普通主题用户 `pnpm build` 不被 admin 拖累；本仓库 CNB 流水线已显式开启。
@@ -68,7 +70,7 @@ push 到 main 分支后 CNB 自动跑上述流程。访问 `https://博客域名
 
 ## 环境变量（生产）
 
-在 EdgeOne 控制台 **`firefly-xiangfeng`** 项目设置中配置（生产 + 预览），完整说明见 `docs/admin-console-plan.md` 7.1 节。并站后 secrets 跟主博客同一项目，不再分散。
+在 EdgeOne 控制台 **`<your-edgeone-project>`** 项目设置中配置（生产 + 预览），完整说明见 `docs/admin-console-plan.md` 7.1 节（文档缺失时以代码注释为准）。并站后 secrets 跟主博客同一项目，不再分散。
 
 | 变量 | 说明 |
 |------|------|
@@ -83,7 +85,7 @@ push 到 main 分支后 CNB 自动跑上述流程。访问 `https://博客域名
 
 ## KV 绑定
 
-KV namespace 绑定到 `firefly-xiangfeng` 项目，**绑定的变量名必须叫 `firefly_kv`**——admin 代码全部通过全局变量 `firefly_kv` 访问 KV（`typeof firefly_kv === "undefined"` 为真即返回"KV 未绑定"）。namespace 可与原 firefly-admin 共用同一份数据。
+KV namespace 绑定到 `<your-edgeone-project>` 项目，**绑定的变量名必须叫 `firefly_kv`**——admin 代码全部通过全局变量 `firefly_kv` 访问 KV（`typeof firefly_kv === "undefined"` 为真即返回"KV 未绑定"）。namespace 可与原独立 admin 项目共用同一份数据。
 
 ## 功能页面
 
@@ -125,7 +127,7 @@ KV namespace 绑定到 `firefly-xiangfeng` 项目，**绑定的变量名必须�
    node scripts/generate-password-hash.mjs "你的新密码"
    ```
    输出形如 `pbkdf2$100000$<salt>$<hash>`，复制整行。
-2. 在 EdgeOne 控制台 `firefly-xiangfeng` 环境变量里用该值替换 `ADMIN_PASSWORD_HASH` 并保存。
+2. 在 EdgeOne 控制台 `<your-edgeone-project>` 环境变量里用该值替换 `ADMIN_PASSWORD_HASH` 并保存。
 3. 重新部署一次（push main 触发 CNB 重建，或在控制台触发重新部署）让新 env 生效。
 
 > 明文密码与 hash 都不要提交进仓库；`admin/.env` 仅本地调试用。
@@ -138,10 +140,10 @@ KV namespace 绑定到 `firefly-xiangfeng` 项目，**绑定的变量名必须�
 cd admin
 pnpm install
 pnpm build
-npx edgeone makers deploy ./deploy-dist -n firefly-admin -t $EO_API_TOKEN
+npx edgeone makers deploy ./deploy-dist -n <your-admin-project> -t $EO_API_TOKEN
 ```
 
-> 注：原 `firefly-admin` 项目已于并站后删除（见 `docs/admin-merge-plan.md` P6）。此应急路径需先在控制台重建同名项目、重配 secrets 与 KV 绑定（变量名仍 `firefly_kv`）才能使用。正常情况下**不要走这条路**。
+> 注：原独立 admin 项目已于并站后删除（见 `docs/admin-merge-plan.md` P6，文档缺失时以代码注释为准）。此应急路径需先在控制台重建同名项目、重配 secrets 与 KV 绑定（变量名仍 `firefly_kv`）才能使用。正常情况下**不要走这条路**。
 
 部署后等约 40s 再 curl 验证；响应体必须是 JSON 而非 SPA HTML 才算函数真上线。
 
@@ -152,7 +154,7 @@ npx edgeone makers deploy ./deploy-dist -n firefly-admin -t $EO_API_TOKEN
 node scripts/seed-all.mjs https://admin.example.com <USERNAME> '<PASSWORD>'
 
 # 仍用预设域名过渡期（需带 eo_token）
-node scripts/seed-all.mjs https://firefly-admin-xxxx.edgeone.cool <USERNAME> '<PASSWORD>' <EO_TOKEN>
+node scripts/seed-all.mjs <https://your-edgeone-preset-domain> <USERNAME> '<PASSWORD>' <EO_TOKEN>
 
 # 强制重种（先清空再写，慎用于生产）
 node scripts/seed-all.mjs https://admin.example.com <USERNAME> '<PASSWORD>' --force
@@ -167,7 +169,7 @@ node scripts/seed-all.mjs https://admin.example.com <USERNAME> '<PASSWORD>' --fo
 
 ### 验证线上接口
 
-并站后 admin 与博客同域，`<ADMIN_ORIGIN>` 即博客域名（如 `https://astro.cchaoka.cn`），无需跨域：
+并站后 admin 与博客同域，`<ADMIN_ORIGIN>` 即博客域名（如 `https://your-domain.com`），无需跨域：
 
 ```bash
 # 公开友链申请（无需登录，同域无需带 Origin 头验 CORS）

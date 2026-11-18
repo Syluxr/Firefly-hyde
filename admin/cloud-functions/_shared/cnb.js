@@ -6,7 +6,7 @@
  *
  * 依赖环境变量：
  *   CNB_TOKEN   对博客仓库有读权限的访问令牌
- *   CNB_REPO    仓库标识，如 "xiangfeng-z/Firefly-zane"
+ *   CNB_REPO    仓库标识，如 "your-org/your-repo"
  *   CNB_BRANCH  分支，默认 "main"
  */
 

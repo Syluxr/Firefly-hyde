@@ -98,14 +98,16 @@ function getKV() {
 	return firefly_kv;
 }
 
-// ---------- 种子数据（转自 src/config/announcementConfig.ts） ----------
+// ---------- 种子数据 ----------
+// fork 清理：移除原作者自我介绍，保留通用欢迎文案（原注释「转自 src/config/announcementConfig.ts」
+// 指原作者仓库的源文件，本仓库无对应内容，种子仅作全新 KV 的默认首种）。
 function seedAnnouncements() {
 	const now = new Date().toISOString();
 	return [
 		{
 			id: crypto.randomUUID(),
 			title: "📢 欢迎来访者",
-			content: "👋🏻 Hi，我是像风，欢迎您！",
+			content: "👋🏻 Hi，欢迎您！",
 			closable: false,
 			link: { enable: true, text: "了解更多", url: "/about/", external: false },
 			createdAt: now,

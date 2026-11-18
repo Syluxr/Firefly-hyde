@@ -148,7 +148,7 @@ function ImageHostingTab() {
 				<Form.Input
 					field="domain"
 					label="访问域名"
-					placeholder="https://qiniuyun.cchaoka.cn"
+					placeholder="https://your-image-host.com"
 					extraText="空间绑定的 CDN 加速域名，含协议；上传成功后用它拼图片 URL"
 					showClear
 					rules={[

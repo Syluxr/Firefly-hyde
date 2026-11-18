@@ -1,9 +1,9 @@
 // 阶段 3a 说说链路真机 smoke test（Node，无第三方依赖）
 //
 // 用法：
-//   node scripts/smoke-moments.mjs <BASE_URL> <EO_TOKEN> [USERNAME] [PASSWORD]
+//   node scripts/smoke-moments.mjs <BASE_URL> <EO_TOKEN> <USERNAME> <PASSWORD>
 // 例：
-//   node scripts/smoke-moments.mjs https://firefly-admin-xxxx.edgeone.cool ey... zane '密码'
+//   node scripts/smoke-moments.mjs <https://your-edgeone-preset-domain> <EO_TOKEN> <USERNAME> '<PASSWORD>'
 //
 // 覆盖记忆里的「curl 测试要点」，用 fetch 手动控制重定向落地：
 //   ① 先 warm up：带 ?eo_token= 访问首页，跟随 302 拿 eo cookie（EdgeOne 访问保护）
@@ -16,11 +16,11 @@
 //   B. Edge 能否用 firefly_kv 读写 KV（seed / CRUD 返回 200 而非「KV 未绑定」500）
 //   C. 按月分片逻辑（seed 后 months 含 202605；CRUD 后 total 增减正确）
 
-const [, , BASE_RAW, EO_TOKEN, USERNAME = "zane", PASSWORD] = process.argv;
+const [, , BASE_RAW, EO_TOKEN, USERNAME, PASSWORD] = process.argv;
 
-if (!BASE_RAW || !EO_TOKEN || !PASSWORD) {
+if (!BASE_RAW || !EO_TOKEN || !USERNAME || !PASSWORD) {
 	console.error(
-		"用法: node scripts/smoke-moments.mjs <BASE_URL> <EO_TOKEN> [USERNAME] <PASSWORD>",
+		"用法: node scripts/smoke-moments.mjs <BASE_URL> <EO_TOKEN> <USERNAME> <PASSWORD>",
 	);
 	process.exit(1);
 }

@@ -152,6 +152,11 @@ async function sendWecomNotify(context, app) {
 		return;
 	}
 	// 不用 emoji 标题，减少部分客户端/链路异常；中文全角冒号与 CNB 构建通知一致
+	// 后台入口：并站后与博客同域，用 PUBLIC_ALLOWED_ORIGIN 动态拼出（不硬编码域名）
+	const adminBase = (context.env?.PUBLIC_ALLOWED_ORIGIN || "").replace(/\/+$/, "");
+	const handleLine = adminBase
+		? `> **处理：** [打开后台](${adminBase}/admin/#/data)`
+		: "> **处理：** 请登录后台处理";
 	const content = [
 		"## 新的友链申请",
 		`> **站点：** ${app.title || "—"}`,
@@ -161,7 +166,7 @@ async function sendWecomNotify(context, app) {
 		`> **邮箱：** ${app.email || "—"}`,
 		`> **留言：** ${app.message || "—"}`,
 		`> **时间：** ${app.createdAt || "—"}`,
-		"> **处理：** [打开后台](https://astro-admin.cchaoka.cn/#/data)",
+		handleLine,
 	].join("\n");
 	// Edge 出站 fetch：用 TextEncoder 得到明确 UTF-8 字节，避免字符串 body 被错误重编码
 	const payload = JSON.stringify({

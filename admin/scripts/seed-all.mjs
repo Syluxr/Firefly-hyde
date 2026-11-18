@@ -10,9 +10,9 @@
 // 用法：
 //   node scripts/seed-all.mjs <BASE_URL> <USERNAME> <PASSWORD> [EO_TOKEN] [--force]
 // 例（已绑自定义域名，无需 eo_token）：
-//   node scripts/seed-all.mjs https://astro-admin.cchaoka.cn zane '你的密码'
+//   node scripts/seed-all.mjs <https://your-domain> <USERNAME> '<PASSWORD>'
 // 例（仍用预设域名的过渡期，需带 eo_token warm up）：
-//   node scripts/seed-all.mjs https://firefly-admin-xxxx.edgeone.cool zane '密码' <EO_TOKEN>
+//   node scripts/seed-all.mjs <https://your-edgeone-preset-domain> <USERNAME> '<PASSWORD>' <EO_TOKEN>
 //
 // 幂等：默认不带 force，seed 端点见已有数据会跳过（返回 skipped）。
 //   加 --force：无视已有数据强制重种（会先清空再写，慎用于生产）。
@@ -25,9 +25,9 @@
 const args = process.argv.slice(2);
 const FORCE = args.includes("--force");
 const positional = args.filter((a) => a !== "--force");
-const [BASE_RAW, USERNAME = "zane", PASSWORD, EO_TOKEN] = positional;
+const [BASE_RAW, USERNAME, PASSWORD, EO_TOKEN] = positional;
 
-if (!BASE_RAW || !PASSWORD) {
+if (!BASE_RAW || !USERNAME || !PASSWORD) {
 	console.error(
 		"用法: node scripts/seed-all.mjs <BASE_URL> <USERNAME> <PASSWORD> [EO_TOKEN] [--force]",
 	);

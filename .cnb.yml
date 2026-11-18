@@ -127,7 +127,7 @@ main:
           settings:
             secret: $SECRET  # 添加钉钉机器人的签名密钥
             webhook: $WEBHOOK  # 填写钉钉机器人的Webhook地址变量
-            at: "199********" # 多个用分号(;)分隔
+            at: "" # 需 @ 成员时填手机号（多个用分号(;)分隔）
             isAtAll: true
             debug: true # 新增: 是否启用调试模式
             c_type: "markdown" # 支持: text, markdown, link, actionCard, multiActionCard, feedCard
@@ -208,7 +208,7 @@ main:
           settings:
             secret: $SECRET
             webhook: $WEBHOOK
-            at: "199********"
+            at: "" # 需 @ 成员时填手机号
             isAtAll: true
             debug: true
             c_type: "markdown"
@@ -349,7 +349,7 @@ main:
           settings:
             secret: $SECRET
             webhook: $WEBHOOK
-            at: "199********"
+            at: "" # 需 @ 成员时填手机号
             isAtAll: true
             debug: true
             c_type: "markdown"
@@ -420,7 +420,7 @@ main:
           settings:
             secret: $SECRET
             webhook: $WEBHOOK
-            at: "199********"
+            at: "" # 需 @ 成员时填手机号
             isAtAll: true
             debug: true
             c_type: "markdown"

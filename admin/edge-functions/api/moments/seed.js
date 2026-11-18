@@ -110,62 +110,12 @@ function monthOf(dateStr) {
 	return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-// ---------- 种子数据（转自 src/data/diary.ts） ----------
+// ---------- 种子数据 ----------
+// 种子已清空（fork 清理）：原内置动态含原作者个人内容（图片/视频/定位）。
+// 请通过后台「说说」页面自建内容；本端点保留用于将来灌入自定义种子。
 function seedMoments() {
 	const now = new Date().toISOString();
-	const raw = [
-		{
-			content: "📍𝘾𝙝𝙪𝙖𝙣𝙓𝙞丨川西\n勇敢的人先享受高反再享受世界🗺️✨🤣",
-			date: "2026-05-01T10:30:00Z",
-			location: "阿坝藏族羌族自治州·四姑娘山景区",
-			locationUrl: "https://j.map.baidu.com/cf/2M",
-			images: [
-				"https://i.postimg.cc/Z54VY6DF/1040g2sg31fatmlv6me7g5ndqintg8sfbhhno2so-nd-dft-wlteh-webp-3.webp",
-				"https://i.postimg.cc/52bn98k8/1040g2sg31fatmlv6me805ndqintg8sfbee0hv3o-nd-dft-wlteh-webp-3.webp",
-				"https://i.postimg.cc/zG80DTPy/1040g2sg31fatmlv6me905ndqintg8sfbdnvlebo-nd-dft-wlteh-webp-3.webp",
-				"https://i.postimg.cc/rwMQy5Yy/1040g2sg31fatmlv6me9g5ndqintg8sfbkfu6ja0-nd-dft-wlteh-webp-3.webp",
-				"https://i.postimg.cc/3xYnr2bw/1040g2sg31fatmlv6meb05ndqintg8sfbe4ho350-nd-dft-wlteh-webp-3.webp",
-				"https://i.postimg.cc/zG80DTPG/1040g3qg31vmkbstgjq0g4ark0mecm6c2ogerg5o-nd-dft-wlteh-webp-3.webp",
-				"https://i.postimg.cc/kXxTdTwB/1040g3qg31vmkbstgjq6g4ark0mecm6c2hceerd8-nd-dft-wlteh-webp-3.webp",
-				"https://i.postimg.cc/g2mNc3BL/1040g3qg31vmkgeuuia104ark0mecm6c2ensa8n8-nd-dft-wlteh-webp-3.webp",
-				"https://i.postimg.cc/dt85K5ny/1040g3qg31vmkgeuuia304ark0mecm6c27chnl9g-nd-dft-wlteh-webp-3.webp",
-			],
-			tags: ["川西", "高反", "世界"],
-			mood: "😊",
-			imageDisplay: { type: "grid", autoPlay: true, interval: 4000, showIndicator: true, showControls: true },
-		},
-		{
-			content: "轮播示例",
-			date: "2026-05-01T10:30:00Z",
-			locationUrl: "https://j.map.baidu.com/cf/2M",
-			images: [
-				"https://tc.alcy.cc/tc/20260429/91e113df15bffb3f8bdb26815a657eb2.webp",
-				"https://tc.alcy.cc/tc/20260429/f24f72bb6ddd659014616eb988b17385.webp",
-				"https://tc.alcy.cc/tc/20260429/64fd71741c204cf10b3f39c6a2c22216.webp",
-				"https://tc.alcy.cc/tc/20260429/3203d4425f7c3c8704ecc63d59fad1be.webp",
-			],
-			tags: ["轮播示例"],
-			mood: "😊",
-			imageDisplay: { type: "carousel", autoPlay: true, interval: 4000, showIndicator: true, showControls: true },
-		},
-		{
-			content: "YouTube",
-			date: "2026-05-01T10:30:00Z",
-			images: [],
-			video: "https://www.youtube.com/embed/5gIf0_xpFPI?si=N1WTorLKL0uwLsU_",
-			tags: ["YouTube"],
-			mood: "😊",
-		},
-		{
-			content: "Bilibili",
-			date: "2026-05-01T10:30:00Z",
-			locationUrl: "https://j.map.baidu.com/cf/2M",
-			images: [],
-			video: "https://www.bilibili.com/video/BV1uzRjBAEjL?t=3.6",
-			tags: ["Bilibili"],
-			mood: "😊",
-		},
-	];
+	const raw = [];
 	return raw.map((r) => ({ ...r, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
 }
 

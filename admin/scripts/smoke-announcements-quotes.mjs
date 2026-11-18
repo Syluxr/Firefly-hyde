@@ -1,9 +1,9 @@
 // 阶段 3b/3c 公告+一言链路真机 smoke test（Node，无第三方依赖）
 //
 // 用法：
-//   node scripts/smoke-announcements-quotes.mjs <BASE_URL> <EO_TOKEN> <EO_TIME> [USERNAME] [PASSWORD]
+//   node scripts/smoke-announcements-quotes.mjs <BASE_URL> <EO_TOKEN> <EO_TIME> <USERNAME> <PASSWORD>
 // 例：
-//   node scripts/smoke-announcements-quotes.mjs https://firefly-admin-xxxx.edgeone.cool ey... 1783... zane '密码'
+//   node scripts/smoke-announcements-quotes.mjs <https://your-edgeone-preset-domain> <EO_TOKEN> <EO_TIME> <USERNAME> '<PASSWORD>'
 //
 // 复用 smoke-moments.mjs 的 warm up / cookie / 重定向控制逻辑，覆盖：
 //   公告: seed(1条) → GET → POST/PUT/DELETE → public 只读
@@ -12,11 +12,11 @@
 // 验证重点：Edge 能验 Cloud 签的 JWT、firefly_kv 读写、单 key 存储读写正确、CORS 头存在。
 // 注意：EdgeOne 访问保护要求 warm up 同时带 eo_token 与 eo_time（仅带 eo_token 会 401）。
 
-const [, , BASE_RAW, EO_TOKEN, EO_TIME, USERNAME = "zane", PASSWORD] = process.argv;
+const [, , BASE_RAW, EO_TOKEN, EO_TIME, USERNAME, PASSWORD] = process.argv;
 
-if (!BASE_RAW || !EO_TOKEN || !PASSWORD) {
+if (!BASE_RAW || !EO_TOKEN || !USERNAME || !PASSWORD) {
 	console.error(
-		"用法: node scripts/smoke-announcements-quotes.mjs <BASE_URL> <EO_TOKEN> <EO_TIME> [USERNAME] <PASSWORD>",
+		"用法: node scripts/smoke-announcements-quotes.mjs <BASE_URL> <EO_TOKEN> <EO_TIME> <USERNAME> <PASSWORD>",
 	);
 	process.exit(1);
 }

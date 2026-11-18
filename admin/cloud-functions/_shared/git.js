@@ -14,7 +14,7 @@
  * 依赖环境变量：
  *   CNB_TOKEN    —— 对博客仓库有写权限的访问令牌（同时作 git push HTTPS 凭据）
  *   CNB_USERNAME —— 令牌对应用户名（HTTPS 凭据）
- *   CNB_REPO     —— 仓库标识，如 "xiangfeng-z/Firefly-zane"
+ *   CNB_REPO     —— 仓库标识，如 "your-org/your-repo"
  *   CNB_BRANCH   —— 分支，默认 "main"
  *   GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL —— 提交作者（可选，有默认值）
  *
