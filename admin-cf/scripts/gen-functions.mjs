@@ -1,0 +1,184 @@
+/**
+ * 从 admin/（EdgeOne 变体，唯一事实源）生成 admin-cf/functions/ 的「生成部分」。
+ *
+ * 生成内容（每次重跑覆盖）：
+ *   functions/api/**          —— 由 admin/edge-functions/api/** 与 admin/cloud-functions/api/** 合并
+ *   functions/_shared/{cnb,cookie,frontmatter,response}.js —— 原样复制自 cloud _shared（纯函数）
+ *
+ * 手工维护（KEEP 集，重跑不覆盖，由人审改）：
+ *   functions/_middleware.js
+ *   functions/_shared/{jwt-cf,git-cf,requireAuth-cf}.js
+ *   functions/api/auth/login.js
+ *   functions/_shared/vendor/**（由 scripts/bundle-isomorphic-git-cf.mjs 生成）
+ *
+ * 平台改写规则：
+ *   1. edge 派生文件：内联 getKV()（读 EdgeOne 全局 firefly_kv）→ getKV(context)（读 CF 绑定 FIREFLY_KV）；
+ *      其余 firefly_kv 字样（注释/错误文案）→ FIREFLY_KV
+ *   2. cloud 派生文件：_shared 导入改指 cf 变体（git.js→git-cf.js、requireAuth.js→requireAuth-cf.js、
+ *      jwt.js→jwt-cf.js）；posts/index.js 去掉 node:fs/node:path，工作树读取改仓库门面 dir.read()
+ *   3. 路由：CF Pages catch-all 语法为 [[...param]]（EdgeOne 为 [[param]]）→ posts/[[path]].js 改名
+ *
+ * 用法：node scripts/gen-functions.mjs   （在 admin-cf/ 下；CI 与本地均可）
+ */
+
+import { cp, mkdir, readFile, rm, stat, writeFile, readdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve, join } from "node:path";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ADMIN_CF = resolve(__dirname, "..");
+const REPO_ROOT = resolve(ADMIN_CF, "..");
+const ADMIN = resolve(REPO_ROOT, "admin");
+const FUNCS = resolve(ADMIN_CF, "functions");
+const MANIFEST = resolve(FUNCS, ".generated-manifest.json");
+
+// 手工维护文件（重跑不覆盖；删除/生成时跳过）
+const KEEP = new Set([
+	"functions/_middleware.js",
+	"functions/_shared/jwt-cf.js",
+	"functions/_shared/git-cf.js",
+	"functions/_shared/requireAuth-cf.js",
+	"functions/_shared/memory-fs-client.js",
+	"functions/api/auth/login.js",
+]);
+
+function log(msg) {
+	console.log(`[gen-functions] ${msg}`);
+}
+
+async function listFilesRecursive(dir, out = []) {
+	if (!existsSync(dir)) return out;
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		const full = join(dir, entry.name);
+		if (entry.isDirectory()) await listFilesRecursive(full, out);
+		else if (entry.isFile()) out.push(full);
+	}
+	return out;
+}
+
+/** edge 派生文件改写：getKV 换 CF 绑定访问，其余 firefly_kv 字样替换 */
+function transformEdge(src) {
+	let out = src;
+	// getKV 函数体（无嵌套花括号，匹配到第一个顶格闭合 }）
+	out = out.replace(
+		/function getKV\(\) \{[\s\S]*?\n\}/,
+		'function getKV(context) {\n' +
+			"\t// CF Pages：KV 为项目级绑定，经 context.env 访问（绑定名 FIREFLY_KV）\n" +
+			"\tconst kv = context?.env?.FIREFLY_KV;\n" +
+			"\tif (!kv) return null;\n" +
+			"\treturn kv;\n" +
+			"}",
+	);
+	// 调用点 getKV() → getKV(context)（定义行已是 getKV(context)，不受影响）
+	out = out.replace(/\bgetKV\(\)/g, "getKV(context)");
+	// 其余 firefly_kv 字样（注释 / 错误文案）→ FIREFLY_KV
+	out = out.replace(/firefly_kv/g, "FIREFLY_KV");
+	return out;
+}
+
+/** cloud 派生文件改写：_shared 导入指向 cf 变体 */
+function transformCloudImport(src) {
+	return src
+		.replaceAll('"../../_shared/git.js"', '"../../_shared/git-cf.js"')
+		.replaceAll('"../../_shared/requireAuth.js"', '"../../_shared/requireAuth-cf.js"')
+		.replaceAll('"../../_shared/jwt.js"', '"../../_shared/jwt-cf.js"');
+}
+
+/** posts/index.js 专项：去 node:fs/node:path，工作树读取改仓库门面 */
+function transformPostsIndex(src) {
+	let out = src.replace('\nimport { readFile } from "node:fs/promises";', "").replace(
+		'\nimport { join } from "node:path";',
+		"",
+	);
+	out = out.replace(
+		/const filePath = join\(dir, absPath\);\n(\t+)let raw;\n(\t+)try \{\n(\t+)raw = await readFile\(filePath, "utf8"\);\n(\t+)\} catch \{\n(\t+)continue;\n(\t+)\}/,
+		"$1let raw;\n$2try {\n$2\traw = await dir.read(absPath);\n$3} catch {\n$3\tcontinue;\n$4}\n$4if (raw == null) continue; // 文件已被并发删除，跳过",
+	);
+	// 注释同步（工作树 → 仓库门面）
+	out = out.replace(
+		"// 在工作树内再读一遍并改写，保证与 clone 内容一致",
+		"// dir 为内存仓库门面（无工作树）：再读一遍并改写，保证与仓库内容一致",
+	);
+	if (!out.includes("dir.read(absPath)")) {
+		throw new Error("posts/index.js 专项改写未命中（源码结构可能已变化），请人工检查");
+	}
+	return out;
+}
+
+async function main() {
+	// 1) 清理旧生成物（api/** 全量 + _shared 纯模块）；KEEP 集内的 api 文件先内存备份，生成后写回
+	const keepApiFiles = [...KEEP].filter((k) => k.startsWith("functions/api/"));
+	const keepBackups = new Map();
+	for (const rel of keepApiFiles) {
+		const p = resolve(ADMIN_CF, rel);
+		if (existsSync(p)) keepBackups.set(rel, await readFile(p, "utf8"));
+	}
+	await rm(resolve(FUNCS, "api"), { recursive: true, force: true });
+	for (const f of ["cnb.js", "cookie.js", "frontmatter.js", "response.js"]) {
+		await rm(resolve(FUNCS, "_shared", f), { force: true });
+	}
+
+	const generated = [];
+
+	// 2) edge 派生：admin/edge-functions/api/** → functions/api/**
+	const edgeFiles = await listFilesRecursive(resolve(ADMIN, "edge-functions/api"));
+	for (const src of edgeFiles) {
+		const rel = src.slice(resolve(ADMIN, "edge-functions").length + 1); // api/...
+		const dst = resolve(FUNCS, rel);
+		await mkdir(dirname(dst), { recursive: true });
+		const text = transformEdge(await readFile(src, "utf8"));
+		await writeFile(dst, text, "utf8");
+		generated.push(rel);
+	}
+	log(`edge 派生：${edgeFiles.length} 个文件`);
+
+	// 3) cloud 派生：admin/cloud-functions/api/** → functions/api/**（跳过 login.js）
+	const cloudFiles = await listFilesRecursive(resolve(ADMIN, "cloud-functions/api"));
+	for (const src of cloudFiles) {
+		const rel = src.slice(resolve(ADMIN, "cloud-functions").length + 1); // api/...
+		if (rel === "api/auth/login.js") continue; // KEEP：CF Web Crypto 版
+		const dstBase = resolve(FUNCS, rel);
+		const dst =
+			rel === "api/posts/[[path]].js"
+				? resolve(FUNCS, "api/posts/[[...path]].js") // CF catch-all 语法
+				: dstBase;
+		await mkdir(dirname(dst), { recursive: true });
+		let text = await readFile(src, "utf8");
+		text = transformCloudImport(text);
+		if (rel === "api/posts/index.js") text = transformPostsIndex(text);
+		await writeFile(dst, text, "utf8");
+		generated.push(
+			rel === "api/posts/[[path]].js" ? "api/posts/[[...path]].js" : rel,
+		);
+	}
+	log(`cloud 派生：${cloudFiles.length - 1} 个文件（login.js 手工维护）`);
+
+	// 4) _shared 纯模块：原样复制
+	for (const f of ["cnb.js", "cookie.js", "frontmatter.js", "response.js"]) {
+		const dst = resolve(FUNCS, "_shared", f);
+		await mkdir(dirname(dst), { recursive: true });
+		await cp(resolve(ADMIN, "cloud-functions/_shared", f), dst);
+		generated.push(`_shared/${f}`);
+	}
+
+	// 5) 写回 KEEP api 文件（如 login.js，避免被 rm 清掉后丢失）
+	for (const [rel, text] of keepBackups) {
+		const p = resolve(ADMIN_CF, rel);
+		await mkdir(dirname(p), { recursive: true });
+		await writeFile(p, text, "utf8");
+	}
+
+	// 6) 写 manifest（审计：哪些文件是生成的）
+	await writeFile(
+		MANIFEST,
+		JSON.stringify({ generated, keep: [...KEEP], keptVendor: true }, null, "\t") + "\n",
+		"utf8",
+	);
+	log(`完成：生成 ${generated.length} 个文件，manifest → ${MANIFEST}`);
+}
+
+main().catch((err) => {
+	console.error("[gen-functions] 失败：", err);
+	process.exitCode = 1;
+});

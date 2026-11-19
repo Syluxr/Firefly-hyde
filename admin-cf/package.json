@@ -1,0 +1,41 @@
+{
+	"name": "firefly-admin-cf",
+	"private": true,
+	"version": "0.1.0",
+	"type": "module",
+	"description": "Firefly 博客管理后台（Cloudflare Pages 变体）- React 18 + Vite + Semi Design",
+	"scripts": {
+		"preinstall": "npx only-allow pnpm",
+		"dev": "vite",
+		"build:vite": "tsc -b && vite build",
+		"gen:functions": "node scripts/gen-functions.mjs",
+		"bundle:git-cf": "node scripts/bundle-isomorphic-git-cf.mjs",
+		"build": "tsc -b && vite build && node scripts/bundle-isomorphic-git-cf.mjs",
+		"preview": "vite preview",
+		"lint": "biome check --write ./src",
+		"format": "biome format --write ./src",
+		"type-check": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@douyinfe/semi-icons": "^2.89.2",
+		"@douyinfe/semi-ui": "^2.89.2",
+		"@tanstack/react-query": "^5.62.11",
+		"baseline-browser-mapping": "2.11.10",
+		"md-editor-rt": "^5.8.1",
+		"nanoid": "3.3.16",
+		"react": "^18.3.1",
+		"react-dom": "^18.3.1",
+		"react-photo-view": "^1.2.7",
+		"react-router-dom": "^6.28.0"
+	},
+	"devDependencies": {
+		"@types/node": "^22.20.1",
+		"@types/react": "^18.3.18",
+		"@types/react-dom": "^18.3.5",
+		"@vitejs/plugin-react": "^4.3.4",
+		"esbuild": "^0.25.0",
+		"isomorphic-git": "1.38.6",
+		"typescript": "^5.7.3",
+		"vite": "^5.4.11"
+	}
+}

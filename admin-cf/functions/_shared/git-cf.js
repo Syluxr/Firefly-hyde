@@ -1,0 +1,341 @@
+/**
+ * Git 写操作 —— Cloudflare Pages / Workers 版（plumbing 内存法）
+ *
+ * 对应 EdgeOne 版 cloud-functions/_shared/git.js 的 CF 改写：
+ *   - EdgeOne：node:fs + /tmp + isomorphic-git node http 传输，shallow clone（含 checkout）
+ *     → 改文件 → statusMatrix 全量 add → commit → push（实测 ~28s，靠 maxDuration=120s 兜底）
+ *   - CF：无 /tmp、无 node:fs、30s wall-clock（付费可延长）。改为：
+ *     内存 FsClient（memory-fs-client.js，零依赖）+ isomorphic-git/http/web（fetch 传输）
+ *     + shallow clone（noCheckout）+ 增量写树（只重建受影响目录）+ 最小 push
+ *     （新 commit + 改动 tree + 改动 blob），目标 <10s，30s 内安全。
+ *
+ * 依赖 isomorphic-git CF vendor bundle（scripts/bundle-isomorphic-git-cf.mjs 生成，
+ * 含 isomorphic-git 主体 + http/web fetch 传输；零 Node 内置依赖，browser 可打包）。
+ *
+ * 对外签名与 EdgeOne 版一致：
+ *   commitAndPush(env, commitMessage, mutate)
+ *   writeRepoFile(repo, relPath, content)
+ *   deleteRepoFile(repo, relPath)
+ *   GitOpError
+ * 唯一差别：mutate(repo) 的回调参数不是真实工作树目录，而是「仓库门面」：
+ *   repo.read(relPath)  → 读仓库当前文件内容（内存 pending 优先，否则 HEAD 对象库按需取 blob；不存在返回 null）
+ *   repo.write(relPath, content) / repo.delete(relPath) → 记录变更，commit 时统一落盘
+ *
+ * 依赖环境变量（与 EdgeOne 版相同）：
+ *   CNB_TOKEN / CNB_USERNAME / CNB_REPO / CNB_BRANCH / GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL
+ */
+
+import { git, http } from "./vendor/isomorphic-git-cf.bundle.js";
+import { createMemoryFsClient } from "./memory-fs-client.js";
+
+const CNB_HOST = "https://cnb.cool";
+
+function resolveConfig(env) {
+	const token = env.CNB_TOKEN;
+	const username = env.CNB_USERNAME;
+	const repo = env.CNB_REPO;
+	const remoteUrl = env.GIT_REMOTE_URL; // 可选覆盖：本地 Spike / 自托管 git
+	if ((!token || !username) && !remoteUrl) {
+		throw new GitOpError(500, "服务器缺少 CNB_TOKEN / CNB_USERNAME 配置（或 GIT_REMOTE_URL）");
+	}
+	if (!repo && !remoteUrl) {
+		throw new GitOpError(500, "服务器缺少 CNB_REPO 配置（或 GIT_REMOTE_URL）");
+	}
+	return {
+		token,
+		username,
+		repo,
+		remoteUrl,
+		branch: env.CNB_BRANCH || "main",
+		authorName: env.GIT_AUTHOR_NAME || "Firefly Admin",
+		authorEmail: env.GIT_AUTHOR_EMAIL || "admin@firefly.local",
+	};
+}
+
+export class GitOpError extends Error {
+	constructor(status, message) {
+		super(message);
+		this.name = "GitOpError";
+		this.status = status;
+	}
+}
+
+// ---------- 仓库门面（替代 EdgeOne 版的 /tmp 工作树） ----------
+//
+// read 基于 HEAD 对象库（plumbing 逐层 readTree + readBlob），不依赖 CNB HTTP API：
+// 本地 Spike / 自托管 git（GIT_REMOTE_URL）路径同样可用。
+
+function makeRepoFacade(ctx) {
+	const { fs, dir, headTree, writes, deletes, directChildrenOf } = ctx;
+
+	// 从根树按路径段定位目标文件的 blob oid（直接子级列表带缓存）
+	async function blobAt(relPath) {
+		let treeOid = headTree;
+		const parts = String(relPath).split("/");
+		for (let i = 0; i < parts.length; i++) {
+			const entries = await directChildrenOf(treeOid);
+			const hit = entries.find((e) => e.path === parts[i]);
+			if (!hit) return null;
+			if (i === parts.length - 1) {
+				if (hit.type !== "blob") return null;
+				// readBlob 返回 { blob }（blob 为 Buffer/Uint8Array）
+				const res = await git.readBlob({ fs, dir, oid: hit.oid });
+				const blob = res && typeof res === "object" && "blob" in res ? res.blob : res;
+				return typeof blob === "string" ? blob : new TextDecoder().decode(blob);
+			}
+			if (hit.type !== "tree") return null;
+			treeOid = hit.oid;
+		}
+		return null;
+	}
+
+	return {
+		/** 读仓库当前文件内容（内存 pending 优先；不存在 / 待删 → null） */
+		async read(relPath) {
+			if (writes.has(relPath)) return writes.get(relPath);
+			if (deletes.has(relPath)) return null;
+			return await blobAt(relPath);
+		},
+		write(relPath, content) {
+			writes.set(relPath, content);
+			deletes.delete(relPath);
+		},
+		delete(relPath) {
+			deletes.add(relPath);
+			writes.delete(relPath);
+		},
+	};
+}
+
+/** 兼容 EdgeOne 调用点的两个助手（first arg 改为仓库门面） */
+export function writeRepoFile(repo, relPath, content) {
+	repo.write(relPath, content);
+	return Promise.resolve();
+}
+export function deleteRepoFile(repo, relPath) {
+	repo.delete(relPath);
+	return Promise.resolve();
+}
+
+/**
+ * 在内存仓库做一次「shallow 拉取（不 checkout）→ 变更回调 → 增量 commit → 最小 push」事务。
+ * @param {Record<string,string|undefined>} env
+ * @param {string} commitMessage 提交信息（中文），skipBuild 时调用方自行加 [skip build] 前缀
+ * @param {(repo: object) => Promise<void>} mutate 变更回调（repo.read/write/delete）
+ * @returns {Promise<{ commitOid: string, branch: string }>}
+ */
+/**
+ * 核心写事务（不含网络 clone/push）：变更收集 → 新 blob → 增量写树 → writeCommit → writeRef。
+ * 导出供 scripts/spike-git-cf.mjs 在本地 fixture 上验证（seeded 对象库 + 本函数）。
+ *
+ * @param {object} p
+ * @param {object} p.fs 内存 FsClient（PromiseFsClient）
+ * @param {string} p.dir 仓库根（"/"）
+ * @param {string} p.branchRef refs/heads/<branch>
+ * @param {string} p.headOid 当前 HEAD commit oid
+ * @param {string} p.headTree 当前 HEAD 根 tree oid
+ * @param {string} p.commitMessage
+ * @param {(repo: object) => Promise<void>} p.mutate 变更回调
+ * @param {object} p.author { name, email }
+ * @returns {Promise<{ commitOid: string, newTreeOid: string }>}
+ */
+export async function applyChangesAndCommit(p) {
+	const { fs, dir, branchRef, headOid, headTree, commitMessage, mutate, author } = p;
+
+	// 1) 目录 oid 解析缓存（门面 read 与树重建共享同一份 depth-1 缓存）
+	const dirOid = new Map(); // 目录路径 → treeOid（未改目录 = 原 oid；writeTree 后替换为新 oid）
+	const listingCache = new Map(); // treeOid → 直接子 entries
+	dirOid.set("", headTree);
+
+	// isomorphic-git 1.38 的 readTree 无 depth 参数、总返回「该 tree 的直接子级」：
+	// { oid, tree: [{ mode, type, oid, path: <子级名> }] }
+	const directChildrenOf = async (treeOid) => {
+		if (!listingCache.has(treeOid)) {
+			const res = await git.readTree({ fs, dir, oid: treeOid });
+			listingCache.set(treeOid, res.tree ?? []);
+		}
+		return listingCache.get(treeOid);
+	};
+
+	// 子目录 oid 解析：从父目录的直接子列表里找
+	const oidOfDir = async (d) => {
+		if (dirOid.has(d)) return dirOid.get(d);
+		const parent = d.includes("/") ? d.slice(0, d.lastIndexOf("/")) : "";
+		const name = d.slice(d.lastIndexOf("/") + 1);
+		const entries = await directChildrenOf(await oidOfDir(parent));
+		const hit = entries.find((e) => e.path === name && e.type === "tree");
+		if (!hit) throw new GitOpError(500, `git: 目录不存在：${d}`);
+		dirOid.set(d, hit.oid);
+		return hit.oid;
+	};
+
+	// 2) 变更收集（门面；read 走 HEAD 对象库）
+	const writes = new Map(); // relPath → content
+	const deletes = new Set(); // relPath
+	await mutate(
+		makeRepoFacade({ fs, dir, headTree, writes, deletes, directChildrenOf }),
+	);
+
+	const changed = [...new Set([...writes.keys(), ...deletes])];
+
+	// 3) 新 blob（writeBlob 只认二进制：字符串需转 UTF-8 字节，空串会得到空 blob）
+	for (const [relPath, content] of writes) {
+		const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+		const oid = await git.writeBlob({ fs, dir, blob: bytes });
+		// 记入 pending blob：relPath → { oid, content }（落树时用）
+		writes.set(relPath, { oid, content });
+	}
+
+	// 4) 受影响目录（变更路径的完整父链，**含叶子目录** = 文件所在目录，及根 ""）；最深层优先处理
+	const affectedDirs = new Set([""]);
+	for (const cp of changed) {
+		const parts = cp.split("/");
+		let prefix = "";
+		for (let i = 0; i < parts.length - 1; i++) {
+			prefix = prefix ? `${prefix}/${parts[i]}` : parts[i];
+			affectedDirs.add(prefix);
+		}
+	}
+	const dirs = [...affectedDirs].sort((a, b) => b.length - a.length);
+
+	// 5) 自底向上重建目录树
+	// 注意：父链上每个目录都要重建（不能按「本目录有无直接文件变更」跳过）——
+	// 嵌套目录变更时，中间目录需把子目录的新 oid 传播进自己的树；
+	// tree oid 是内容寻址：内容无变化的重建返回同一 oid，无副作用。
+	for (const d of dirs) {
+		const baseOid = await oidOfDir(d);
+		const entries = await directChildrenOf(baseOid);
+
+		// 应用文件级变更（parent === d 的 changed 路径）
+		// entry 内部形态：{ type, oid, mode, path }（path 为该目录下的直接子项名）
+		const entryByName = new Map(entries.map((e) => [e.path, e]));
+		for (const cp of changed) {
+			const parent = cp.includes("/") ? cp.slice(0, cp.lastIndexOf("/")) : "";
+			if (parent !== d) continue;
+			const name = cp.slice(cp.lastIndexOf("/") + 1);
+			if (writes.has(cp)) {
+				const { oid } = writes.get(cp);
+				const old = entryByName.get(name);
+				entryByName.set(name, {
+					oid,
+					mode: "100644",
+					type: "blob",
+					path: name,
+				});
+			} else if (deletes.has(cp)) {
+				entryByName.delete(name);
+			}
+		}
+
+		// 子目录若已被重建（dirOid 里存了新 oid），父树必须引用新 oid，
+		// 否则嵌套目录里的变更会丢失（dirs 按最深层优先处理，此时子目录已完成 writeTree）
+		const newEntries = [...entryByName.values()].map((e) => {
+			const childPath = d === "" ? e.path : `${d}/${e.path}`;
+			const rewritten = e.type === "tree" ? dirOid.get(childPath) : undefined;
+			return {
+				oid: rewritten ? rewritten : e.oid,
+				mode: e.mode,
+				type: e.type,
+				path: e.path,
+			};
+		});
+
+		const newOid = await git.writeTree({
+			fs,
+			dir,
+			tree: newEntries,
+		});
+		dirOid.set(d, newOid);
+	}
+
+	const newRootOid = dirOid.get("");
+
+	// 6) 新 commit（parent = HEAD）
+	const ts = Math.floor(Date.now() / 1000);
+	const tz = -new Date().getTimezoneOffset();
+	const newCommit = await git.writeCommit({
+		fs,
+		dir,
+		commit: {
+			type: "commit",
+			parent: [headOid],
+			tree: newRootOid,
+			author: { name: author.name, email: author.email, timestamp: ts, timezoneOffset: tz },
+			committer: { name: author.name, email: author.email, timestamp: ts, timezoneOffset: tz },
+			message: commitMessage,
+		},
+	});
+
+	// 7) 更新本地 ref（push 前把分支指到新 commit；1.38 的 writeRef 取代旧 updateRef）
+	await git.writeRef({ fs, dir, ref: branchRef, value: newCommit, force: true });
+
+	return { commitOid: newCommit, newTreeOid: newRootOid };
+}
+
+/**
+ * 在内存仓库做一次「shallow 拉取（不 checkout）→ 变更回调 → 增量 commit → 最小 push」事务。
+ * @param {Record<string,string|undefined>} env
+ * @param {string} commitMessage 提交信息（中文），skipBuild 时调用方自行加 [skip build] 前缀
+ * @param {(repo: object) => Promise<void>} mutate 变更回调（repo.read/write/delete）
+ * @returns {Promise<{ commitOid: string, branch: string }>}
+ */
+export async function commitAndPush(env, commitMessage, mutate) {
+	const cfg = resolveConfig(env);
+	// 每次事务独立内存 fs（零依赖实现，见 memory-fs-client.js）
+	const fs = createMemoryFsClient();
+	const dir = "/";
+	// 本地 Spike / 自托管 git 走 GIT_REMOTE_URL；默认 CNB 仓库
+	const url = cfg.remoteUrl || `${CNB_HOST}/${cfg.repo}.git`;
+	const onAuth = () => ({ username: cfg.username, password: cfg.token });
+	const branchRef = `refs/heads/${cfg.branch}`;
+
+	try {
+		// 1) shallow 拉取：noCheckout 不写工作树；对象库 = 浅层 tip 的 pack（commit + tree + tip blobs）
+		await git.clone({
+			fs,
+			http,
+			dir,
+			url,
+			ref: cfg.branch,
+			singleBranch: true,
+			depth: 1,
+			noCheckout: true,
+			onAuth,
+		});
+
+		const headCommit = await git.readCommit({
+			fs,
+			dir,
+			oid: await git.resolveRef({ fs, dir, ref: branchRef }),
+		});
+
+		// 2) 核心写事务（门面 + 增量树 + commit + 本地 ref）
+		const { commitOid } = await applyChangesAndCommit({
+			fs,
+			dir,
+			branchRef,
+			headOid: headCommit.oid,
+			headTree: headCommit.commit.tree,
+			commitMessage,
+			mutate,
+			author: { name: cfg.authorName, email: cfg.authorEmail },
+		});
+
+		// 3) push（远程已有 HEAD，push 包只含新对象：最小增量）
+		await git.push({
+			fs,
+			http,
+			dir,
+			remote: "origin",
+			url,
+			ref: cfg.branch,
+			onAuth,
+		});
+
+		return { commitOid, branch: cfg.branch };
+	} catch (err) {
+		if (err instanceof GitOpError) throw err;
+		const msg = err && err.message ? err.message : String(err);
+		throw new GitOpError(502, `git 操作失败：${msg}`);
+	}
+}

@@ -1,0 +1,78 @@
+# Firefly 管理后台（Cloudflare Pages 变体）
+
+`admin-cf/` 是 `admin/`（EdgeOne Makers 变体）的 **Cloudflare Pages 适配副本**。两套并存、二选一（选择指南见仓库根 [DEPLOYMENT.md](../DEPLOYMENT.md)）：
+
+- **`admin/`**：EdgeOne Makers（edge-functions + cloud-functions + middleware.js + edgeone.json）——原有部署，保持不变
+- **`admin-cf/`**（本目录）：Cloudflare Pages（静态产物 + Pages Functions + KV 绑定）
+
+## 技术栈
+
+与 `admin/` 相同：Vite 5 + React 18 + TypeScript + Semi Design + HashRouter（`base: "/admin/"` 并入主站 `/admin/` 子路径）。前端代码为 `admin/src` 的镜像副本，用 `pnpm sync:admin-cf`（根目录）单向同步。
+
+## 目录
+
+```
+admin-cf/
+├─ src/                  前端 SPA（与 admin/src 镜像，平台无关）
+├─ functions/            Cloudflare Pages Functions（合并 edge + cloud 后端）
+│  ├─ _middleware.js     全局鉴权中间件（白名单 + 会话 Cookie 存在性检查，与 EdgeOne 版行为一致）
+│  ├─ _shared/          共享模块
+│  │  ├─ cnb.js / cookie.js / frontmatter.js / response.js   （纯函数，自 admin 原样复制）
+│  │  ├─ jwt-cf.js      Web Crypto HS256（EdgeOne 版 node:crypto 的 CF 替代，token 格式互通）
+│  │  ├─ git-cf.js      写通道：零依赖内存 FsClient + isomorphic-git plumbing（替代 EdgeOne 的 /tmp + node:fs）
+│  │  ├─ requireAuth-cf.js
+│  │  └─ vendor/        isomorphic-git CF bundle（生成物，gitignore）
+│  └─ api/**            路由（edge 派生 + cloud 派生合并；catch-all 为 CF 语法 [[...path]]）
+└─ scripts/
+   ├─ gen-functions.mjs       从 admin/ 生成 functions/ 的生成部分（机械改写 + manifest）
+   ├─ bundle-isomorphic-git-cf.mjs   生成 functions/_shared/vendor/ bundle
+   ├─ sync-from-edgeone.mjs   前端镜像同步（src/ + index.html，--check 供 CI 门禁）
+   ├─ kv-sync.mjs             EdgeOne KV → CF KV 迁移（批量导入 JSON）
+   └─ seed-all.mjs / smoke-*.mjs      种子/冒烟（指向 CF origin 使用）
+```
+
+## 本地开发
+
+```bash
+cd admin-cf
+pnpm install
+npx wrangler pages dev        # Functions 本地模拟（默认 8788；KV 本地模拟）
+# 另一个终端
+pnpm dev                      # Vite 5173，proxy /api/* → 8788
+```
+
+## 构建与部署（CF 轨道）
+
+```bash
+# 仓库根（CI 由 .cnb.yml DEPLOY_TARGET=cloudflare 链路自动执行）：
+pnpm gen:admin-cf             # 从 admin/ 重新生成 functions/（后端业务逻辑变更后执行）
+pnpm build:cf                 # CF_WORKERS=1 pnpm build + BUILD_ADMIN_CF=1 组装（→ dist/client）
+pnpm deploy:cf                # CF_PAGES_PROJECT=... 下 wrangler pages deploy（含 --functions）
+CF_ORIGIN=https://... pnpm verify-deploy-cf
+```
+
+## 平台侧配置（一次性）
+
+| 项 | 说明 |
+|---|---|
+| Pages 项目 | 如 `firefly-blog`；自定义域名绑定到该项目 |
+| KV 绑定 `FIREFLY_KV` | 新建 namespace 并绑定（`wrangler pages kv namespace create`，子命令以 --help 为准）。代码经 `context.env.FIREFLY_KV` 访问（绑定名必须为 `FIREFLY_KV`） |
+| secrets | `ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`JWT_SECRET`、`CNB_TOKEN`、`CNB_USERNAME`、`CNB_REPO`、`CNB_BRANCH`（+ 可选 `GIT_AUTHOR_NAME/EMAIL`、`PUBLIC_ALLOWED_ORIGIN`、`WECHAT_WORK_WEBHOOK`、`FRIEND_APPLY_WEBHOOK`、`QINIU_ACCESS_KEY`、`QINIU_SECRET_KEY`） |
+| CNB 写 scope | CNB_TOKEN 需有 git push（写）权限；构建记录读取需 `repo-cnb-history:r` |
+
+## 数据迁移（EdgeOne → CF）
+
+```bash
+node scripts/kv-sync.mjs <EDGEONE_ADMIN_ORIGIN> <USERNAME> '<PASSWORD>'
+# 生成 kv-export.json（key → JSON 字符串值）
+npx wrangler kv key bulk FIREFLY_KV --json kv-export.json --remote   # 参数以 wrangler kv --help 为准
+```
+
+覆盖 key：`announcements_all`、`quotes_all`、`devices_all`、`moments_idx` + `moments_<YYYYMM>`、`friends_all`、`friend_applications_all`、`site_flags`、`image_hosting_config`。
+
+## 已知约束（实现时验证/留意）
+
+- **30s wall-clock**：写通道（git-cf.js）目标 <10s；超限时启用付费 wall-clock 延长。详见 `functions/_shared/git-cf.js` 头部注释
+- **内存**：shallow 拉取的对象库 ≈ 仓库 tip 树体积（付费计划 512MB 上限；仓库越大越接近上限）
+- **Functions 单文件约束**：CF Pages Functions 允许跨文件 import（无 EdgeOne 单文件 545 约束）；edge 派生文件仍保持原单文件风格（最小改写）
+- **KV 语义**：`FIREFLY_KV.get(key, { type: "json" })` / `put(key, str)` 与 EdgeOne 绑定调用同形，业务零改动

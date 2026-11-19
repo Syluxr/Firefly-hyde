@@ -27,7 +27,13 @@
     "benchmark-friends-latency": "npx tsx scripts/benchmark-friends-latency.ts",
     "refresh-friends-feed": "npx tsx scripts/refresh-friends-feed.ts",
     "generate-build-info": "npx tsx scripts/generate-build-info.ts",
-    "verify-deploy": "npx tsx scripts/verify-deploy.ts"
+    "verify-deploy": "npx tsx scripts/verify-deploy.ts",
+    "build:cf": "CF_WORKERS=1 pnpm build && BUILD_ADMIN_CF=1 node scripts/assemble-admin-dist-cf.mjs",
+    "deploy:cf": "node scripts/deploy-cf.mjs",
+    "verify-deploy-cf": "npx tsx scripts/verify-deploy-cf.ts",
+    "gen:admin-cf": "node admin-cf/scripts/gen-functions.mjs",
+    "sync:admin-cf": "node admin-cf/scripts/sync-from-edgeone.mjs",
+    "sync:admin-cf:check": "node admin-cf/scripts/sync-from-edgeone.mjs --check"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.12",
