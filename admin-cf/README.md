@@ -56,14 +56,16 @@ CF_ORIGIN=https://... pnpm verify-deploy-cf
 不建 Pages 项目，后台 API 直接跑在 **Worker 代码**里（`wrangler deploy`，`.workers.dev` 或自定义域名）：
 
 ```bash
-# 仓库根（手动部署，不走 CNB CI；一次性配置见 DEPLOYMENT.md §3C）：
-pnpm deploy:workers           # gen-functions（含路由表）→ CF_WORKERS=1 pnpm build → BUILD_ADMIN_CF=1 组装 → wrangler deploy
+# 仓库根（Cloudflare Workers Builds 的 Git 集成，或本地手动）：
+pnpm build:workers           # gen-functions（含路由表）→ CF_WORKERS=1 pnpm build → BUILD_ADMIN_CF=1 组装（→ dist/client）
+npx wrangler deploy          # 读仓库根 wrangler.jsonc（CI 的 Deploy command 就是它）
+# 本地一键构建 + 部署：pnpm deploy:workers（= 上面两步；一次性配置见 DEPLOYMENT.md §3C）
 CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
 ```
 
 - **入口** `worker/entry.js`（手工维护，KEEP 集）：`/api/*` 命中路由表 → `_middleware.js` → 函数处理器；未命中 `/api/*` 与其余路径 → `env.ASSETS`（`dist/client` 静态资产，含本目录前端产物）。
 - **路由表** `worker/routes.generated.js`：由 `scripts/gen-functions.mjs` 从终态 `functions/api/**` 生成（specificity 升序；`[name]` 动态段解码、`[[...path]]` catch-all 保留未解码段数组，与现有函数代码约定一致），随函数目录同步，勿手工编辑。
-- **平台配置**（`wrangler.jsonc`）：`main` 入口 + `assets`（`dist/client`，`functions/**` 已 exclude 防源码当静态文件外泄）+ `kv_namespaces: FIREFLY_KV`（id 需手工填入）；secrets 与 Pages 轨道同名（`wrangler secret put`）。
+- **平台配置**（`wrangler.jsonc`）：`main` 入口 + `assets`（`dist/client`；`functions/**`、`_routes.json` 经资产目录 `.assetsignore` 排除——wrangler 4.147 的 assets schema 无 `exclude` 字段，2026-11 实测）+ `kv_namespaces: FIREFLY_KV`（id 需手工填入）；secrets 与 Pages 轨道同名（`wrangler secret put`）。
 - **本地开发**：`npx wrangler dev`（默认 8787，KV 本地模拟；wrangler 4.147 无 `--kv` 参数；secrets 放仓库根 `.dev.vars`）+ `cd admin-cf && VITE_API_BASE=http://localhost:8787 pnpm dev`。
 
 ## 平台侧配置（一次性）

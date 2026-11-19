@@ -59,7 +59,10 @@
 
 C 轨道把后台 API 直接跑在 Cloudflare **Worker 代码**里（`admin-cf/worker/entry.js` 路由 `/api/*` 到
 `admin-cf/functions/` 处理器，静态资产经 `env.ASSETS` 提供；设计文档见
-`docs/plans/2026-11-19-workers-admin-variant-design.md`）。无 Pages 项目、无 CI，手动部署：
+`docs/plans/2026-11-19-workers-admin-variant-design.md`）。无 Pages 项目；可本地手动部署，也可用
+Cloudflare Workers Builds 的 Git 集成（Build command 必须是 `pnpm build:workers`，**不能**是
+`pnpm run build`——后者是 EdgeOne 布局，产物在 `dist/`，而 `wrangler.jsonc` 的
+`assets.directory` 是 `./dist/client`，部署阶段会报 `assets.directory ... does not exist`）。
 
 1. **Worker**：`wrangler deploy` 会自动创建同名 worker（`wrangler.jsonc` 的 `name`，当前 `firefly-hyde`，账号 subdomain 即线上前缀，如 `firefly-hyde.mourn.workers.dev`）。
 2. **KV 命名空间 + 绑定**（id 写进 `wrangler.jsonc` 的 `kv_namespaces`）：
@@ -78,7 +81,10 @@ C 轨道把后台 API 直接跑在 Cloudflare **Worker 代码**里（`admin-cf/w
    node scripts/kv-sync.mjs <EDGEONE_ADMIN_ORIGIN> <USERNAME> '<PASSWORD>'
    npx wrangler kv key bulk FIREFLY_KV --json kv-export.json --remote
    ```
-5. **部署**：`pnpm deploy:workers`（= gen-functions → `CF_WORKERS=1 pnpm build` → `BUILD_ADMIN_CF=1` 组装 → `wrangler deploy`；含 KV 占位符守卫与资产根校验）。
+5. **部署**：
+   - 本地/手动：`pnpm deploy:workers`（= `pnpm build:workers` + `wrangler deploy`；含 KV 占位符守卫与资产根校验）。
+   - CI（Cloudflare Workers Builds）：项目设置 → Build command 填 `pnpm build:workers`，Deploy command 保持 `npx wrangler deploy`。
+     `pnpm build:workers` 产出 `dist/client/`（静态站点 + `admin/` + `.assetsignore` + Worker 入口），与 `pnpm build:cf` 等价但自带 gen-functions/占位符清理。
 6. **本地调试**：`npx wrangler dev`（默认 8787；KV 本地模拟，wrangler 4.147 无 `--kv` 参数；secrets 放仓库根 `.dev.vars`，已 gitignore；`wrangler.jsonc` 的 KV 占位符 id 不影响本地 dev）。
 
 与 B 的行为差异（有意，见设计文档 §3.2）：
@@ -108,7 +114,7 @@ C 轨道把后台 API 直接跑在 Cloudflare **Worker 代码**里（`admin-cf/w
 
 ## 7. CF 实机验收清单（P5/P6，需凭据由你执行）
 
-C（Workers 形态）同样适用本清单：`CF_ORIGIN` 设为 workers.dev 域名（如 `https://firefly-hyde.mourn.workers.dev`），部署步骤换成 §3C.5（`pnpm deploy:workers`），「CF 部署后状态确认」手动跑 `CF_ORIGIN=... pnpm verify-deploy-cf`（C 不在 CI 里）。
+C（Workers 形态）同样适用本清单：`CF_ORIGIN` 设为 workers.dev 域名（如 `https://firefly-hyde.mourn.workers.dev`），部署步骤换成 §3C.5（本地 `pnpm deploy:workers`；CI 用 Build command `pnpm build:workers` + Deploy command `npx wrangler deploy`），「CF 部署后状态确认」手动跑 `CF_ORIGIN=... pnpm verify-deploy-cf`。
 
 本地已验证 plumbing（读树/写树/写 commit/写 ref + 增量树传播 + 门面读）；`git.clone(noCheckout)` 与 `git.push`（http 网络路径）只能线上验证。按序执行：
 

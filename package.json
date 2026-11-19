@@ -29,6 +29,7 @@
     "generate-build-info": "npx tsx scripts/generate-build-info.ts",
     "verify-deploy": "npx tsx scripts/verify-deploy.ts",
     "build:cf": "CF_WORKERS=1 pnpm build && BUILD_ADMIN_CF=1 node scripts/assemble-admin-dist-cf.mjs",
+    "build:workers": "node scripts/build-workers.mjs",
     "deploy:cf": "node scripts/deploy-cf.mjs",
     "deploy:workers": "node scripts/deploy-workers.mjs",
     "verify-deploy-cf": "npx tsx scripts/verify-deploy-cf.ts",

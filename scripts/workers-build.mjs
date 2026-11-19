@@ -1,0 +1,103 @@
+/**
+ * Track C（Workers 变体）构建流水线——build-workers.mjs 与 deploy-workers.mjs 共用。
+ *
+ * 对应设计文档 docs/plans/2026-11-19-workers-admin-variant-design.md §3.4：
+ *   1. gen-functions（生成 functions/** + worker/routes.generated.js 路由表）
+ *   2. CF_WORKERS=1 pnpm build（→ dist/client + dist/server；build 尾部的 EdgeOne 组装器
+ *      因未设 BUILD_ADMIN 自动 no-op，与 pnpm build:cf 前两步同语义）
+ *   3. BUILD_ADMIN_CF=1 组装 admin-cf（装依赖 → Vite → isomorphic-git CF bundle →
+ *      dist/client/admin/、functions/、_headers、_routes.json）
+ *   4. 守卫 dist/client/build-info.json；往 .assetsignore 追加 functions/、_routes.json
+ *   5. 清理陈旧 .wrangler/deploy/config.json 重定向（防部署被劫持到旧产物配置）
+ *
+ * 产物是「一条 wrangler deploy 命令即可上线」的 dist/client：build-workers 只构建不部署
+ * （CI 的 deploy command 再跑 `npx wrangler deploy`），deploy-workers 构建后直接部署。
+ */
+
+import { execSync } from "node:child_process";
+import { appendFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+export const ROOT = resolve(__dirname, "..");
+
+function log(msg) {
+	console.log(`[workers-build] ${msg}`);
+}
+
+function run(cmd, env = {}) {
+	log(`$ ${cmd}`);
+	execSync(cmd, { cwd: ROOT, stdio: "inherit", env: { ...process.env, ...env } });
+}
+
+export function buildWorkers() {
+	// 1) 生成 functions/** + Worker 路由表（gen-functions 内含 KEEP 写回，纯 Node 无依赖）
+	run("node admin-cf/scripts/gen-functions.mjs");
+
+	// 2) CF 布局构建（CF_WORKERS=1 → dist/client）
+	run("pnpm build", { CF_WORKERS: "1" });
+
+	// 3) 组装 admin-cf（admin-cf 依赖安装 + Vite 前端 + isomorphic-git CF bundle + 复制产物/函数）
+	run("node scripts/assemble-admin-dist-cf.mjs", { BUILD_ADMIN_CF: "1" });
+
+	// 4) 守卫：CF 布局产物必须存在（对齐 deploy-cf.mjs 的 build-info 校验），防止资产根错位部署
+	const siteRoot = existsSync(resolve(ROOT, "dist/client")) ? "dist/client" : "dist";
+	if (!existsSync(resolve(ROOT, siteRoot, "build-info.json"))) {
+		throw new Error(
+			`未找到 ${siteRoot}/build-info.json：CF 布局构建失败或未执行。\n` +
+				"  请检查上面 CF_WORKERS=1 pnpm build 的日志。",
+		);
+	}
+
+	// 4b) 防 API 源码外泄：wrangler 4.147 的 assets schema 不支持 exclude（实测 config-schema.json），
+	// 改为往 <assets directory>/.assetsignore 追加 Pages 专用产物（wrangler 上传/本地 dev 均忽略该文件）。
+	// functions/ 一旦作为静态文件上传，/functions/_shared/git-cf.js 等 API 源码对公网可读。
+	// 注意：_headers **不**忽略——wrangler 4.147 识别静态资产目录下的 _headers 文件（实测
+	// “Parsed N valid header rules”），assemble 生成的缓存/安全头靠它生效；_routes.json 无对应
+	// 函数运行时，忽略。
+	{
+		const ignoreFile = resolve(ROOT, siteRoot, ".assetsignore");
+		let content = "";
+		try {
+			content = readFileSync(ignoreFile, "utf8");
+		} catch {
+			content = ""; // CF adapter 未生成时兜底自建
+		}
+		const lines = content.split(/\r?\n/);
+		const extra = ["functions/", "_routes.json"].filter((p) => !lines.includes(p));
+		if (extra.length > 0) {
+			const needNewline = content.length > 0 && !content.endsWith("\n") ? "\n" : "";
+			appendFileSync(ignoreFile, needNewline + extra.join("\n") + "\n");
+			log(`已追加 .assetsignore 忽略项：${extra.join(", ")}`);
+		}
+	}
+
+	// 4c) 清掉陈旧的 wrangler 重定向态：.wrangler/deploy/config.json 是 wrangler（pages dev 等）
+	// 留下的「用某 configPath 替代仓库根配置」状态（2026-11 实测：它会劫持 wrangler dev/deploy，
+	// 把部署指向 dist/client/wrangler.json 这类旧产物配置）。仅当它指向「非仓库根 wrangler.jsonc」
+	// 时删除，保证部署一定读仓库根 wrangler.jsonc。
+	{
+		const redirect = resolve(ROOT, ".wrangler", "deploy", "config.json");
+		let raw = "";
+		try {
+			raw = readFileSync(redirect, "utf8");
+		} catch {
+			raw = "";
+		}
+		const m = raw.match(/"configPath"\s*:\s*"([^"]+)"/);
+		if (m) {
+			// configPath 相对 .wrangler/deploy/ 解析
+			const targetAbs = resolve(dirname(redirect), m[1].split("\\").join("/"));
+			if (targetAbs.toLowerCase() !== resolve(ROOT, "wrangler.jsonc").toLowerCase()) {
+				rmSync(redirect, { force: true });
+				log(
+					`已删除陈旧重定向 .wrangler/deploy/config.json（原指向 ${m[1]}），部署将使用仓库根 wrangler.jsonc`,
+				);
+			}
+		}
+	}
+
+	log(`构建完成：${siteRoot}（静态资产 + admin/ + Worker 入口 + Pages 兼容函数）`);
+}
