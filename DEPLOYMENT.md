@@ -79,7 +79,7 @@ C 轨道把后台 API 直接跑在 Cloudflare **Worker 代码**里（`admin-cf/w
    npx wrangler kv key bulk FIREFLY_KV --json kv-export.json --remote
    ```
 5. **部署**：`pnpm deploy:workers`（= gen-functions → `CF_WORKERS=1 pnpm build` → `BUILD_ADMIN_CF=1` 组装 → `wrangler deploy`；含 KV 占位符守卫与资产根校验）。
-6. **本地调试**：`npx wrangler dev --kv=FIREFLY_KV`（KV 本地模拟；secrets 放仓库根 `.dev.vars`，已 gitignore；`wrangler.jsonc` 的 KV 占位符 id 不影响本地 dev）。
+6. **本地调试**：`npx wrangler dev`（默认 8787；KV 本地模拟，wrangler 4.147 无 `--kv` 参数；secrets 放仓库根 `.dev.vars`，已 gitignore；`wrangler.jsonc` 的 KV 占位符 id 不影响本地 dev）。
 
 与 B 的行为差异（有意，见设计文档 §3.2）：
 - 未命中函数路由的 `/api/*`（如博客静态数据 `/api/*.json`）走静态回退、保持公开；B（Pages）上这类路径会被全局中间件的 cookie 检查拦成 401。
@@ -98,7 +98,7 @@ C 轨道把后台 API 直接跑在 Cloudflare **Worker 代码**里（`admin-cf/w
 |---|---|---|
 | A | `cd admin && pnpm dev`（5173，proxy /api → 8088） | `edgeone makers dev`（8088） |
 | B | `cd admin-cf && pnpm dev`（5173，proxy /api → 8788） | `npx wrangler pages dev`（8788，functions/ + KV 本地模拟） |
-| C | `cd admin-cf && VITE_API_BASE=http://localhost:8787 pnpm dev`（5173，proxy /api → 8787） | `npx wrangler dev --kv=FIREFLY_KV`（默认 8787，worker 入口 + KV 本地模拟；secrets 放 `.dev.vars`） |
+| C | `cd admin-cf && VITE_API_BASE=http://localhost:8787 pnpm dev`（5173，proxy /api → 8787） | `npx wrangler dev`（默认 8787，worker 入口 + KV 本地模拟；secrets 放 `.dev.vars`） |
 
 ## 6. 日常维护
 
