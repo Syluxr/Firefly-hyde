@@ -98,6 +98,9 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 
 			// MyAnimeList
 			LinkPresets.MAL,
+
+			// 后台管理入口（/admin/ 由 admin 后台构建产物提供）
+			LinkPresets.Admin,
 		],
 	});
 
@@ -316,7 +319,7 @@ export const LinkPresets: Record<string, NavBarLink> = {
 		icon: "mdi:wechat",
 	},
 	Admin: {
-		name: "登录",
+		name: "后台管理",
 		url: "/admin/",
 		icon: "material-symbols:lock",
 	},
