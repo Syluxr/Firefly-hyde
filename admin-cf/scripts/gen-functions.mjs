@@ -4,12 +4,14 @@
  * 生成内容（每次重跑覆盖）：
  *   functions/api/**          —— 由 admin/edge-functions/api/** 与 admin/cloud-functions/api/** 合并
  *   functions/_shared/{cnb,cookie,frontmatter,response}.js —— 原样复制自 cloud _shared（纯函数）
+ *   worker/routes.generated.js —— Worker 路由表（Track C：Workers 变体入口 entry.js 消费）
  *
  * 手工维护（KEEP 集，重跑不覆盖，由人审改）：
  *   functions/_middleware.js
  *   functions/_shared/{jwt-cf,git-cf,requireAuth-cf}.js
  *   functions/api/auth/login.js
  *   functions/_shared/vendor/**（由 scripts/bundle-isomorphic-git-cf.mjs 生成）
+ *   worker/entry.js            —— Track C（Workers 变体）fetch 入口，路由表由生成器产出
  *
  * 平台改写规则：
  *   1. edge 派生文件：内联 getKV()（读 EdgeOne 全局 firefly_kv）→ getKV(context)（读 CF 绑定 FIREFLY_KV）；
@@ -41,6 +43,7 @@ const KEEP = new Set([
 	"functions/_shared/requireAuth-cf.js",
 	"functions/_shared/memory-fs-client.js",
 	"functions/api/auth/login.js",
+	"worker/entry.js",
 ]);
 
 function log(msg) {
@@ -162,6 +165,92 @@ function transformFriendApplyIp(src) {
 	return src.replace(OLD, NEW);
 }
 
+// ---------- Track C：Workers 变体路由表 ----------
+//
+// 扫描终态 functions/api/**，生成 worker/routes.generated.js（entry.js 消费）。
+// segs 记号（紧凑形式，entry.js 直接读字面量）：
+//   ["s", "posts"]     静态段
+//   ["p", "name"]      动态段 [name]（entry.js 解码后写入 params）
+//   ["c", "path", 1]   catch-all [[...path]] 可选（可消费 0 段；值 = 未解码段原始数组）
+//   ["c", "path", 0]   catch-all [...path] 必选（至少 1 段）
+// 排序：specificity 升序（动态段越少越靠前）→ entry.js 首个命中即最具体路由；
+// 同 specific 按路径排序保证确定性。
+function specificityOf(segs) {
+	let score = 0;
+	for (const s of segs) {
+		if (s[0] === "p") score += 1;
+		else if (s[0] === "c") score += 2;
+	}
+	return score;
+}
+
+async function generateWorkerRoutes() {
+	const apiDir = resolve(FUNCS, "api");
+	const files = await listFilesRecursive(apiDir);
+	const routes = [];
+	for (const full of files) {
+		const rel = toRepoRel(apiDir, full); // "auth/login.js" / "data/[name].js" / "posts/[[...path]].js"
+		const base = rel.slice(0, -3); // 去掉 .js
+		const parts = base.split("/").filter(Boolean); // index.js → 不贡献段（父目录路由）
+		const segs = [["s", "api"]];
+		for (const part of parts) {
+			const optCatch = part.match(/^\[\[\.\.\.(.+)\]\]$/);
+			const reqCatch = part.match(/^\[\.\.\.(.+)\]$/);
+			const param = part.match(/^\[(.+)\]$/);
+			if (optCatch) segs.push(["c", optCatch[1], 1]);
+			else if (reqCatch) segs.push(["c", reqCatch[1], 0]);
+			else if (param) segs.push(["p", param[1]]);
+			else if (part !== "index") segs.push(["s", part]);
+		}
+		routes.push({ rel, segs, score: specificityOf(segs) });
+	}
+	routes.sort(
+		(a, b) =>
+			a.score - b.score ||
+			a.segs.length - b.segs.length ||
+			a.rel.localeCompare(b.rel),
+	);
+
+	const lines = [
+		"/**",
+		" * Worker 路由表（Track C：Workers 变体）——由 admin-cf/scripts/gen-functions.mjs 生成，勿手工编辑。",
+		" *",
+		" * 消费方：admin-cf/worker/entry.js（命名空间 import 全部 functions/api/** 路由文件 + segs 描述表）。",
+		" * segs 项记号：",
+		' *   ["s", "posts"]      静态段，字面匹配',
+		' *   ["p", "name"]       动态段 [name]（值由 entry.js 解码后写入 params）',
+		' *   ["c", "path", 1]   catch-all [[...path]] 可选（0+ 段；值 = 未解码段原始数组）',
+		' *   ["c", "path", 0]   catch-all [...path] 必选（1+ 段）',
+		" * 已按 specificity 升序排序：匹配时首个命中即最具体路由。",
+		" */",
+		"",
+	];
+	const imports = [];
+	const entries = [];
+	routes.forEach((r, i) => {
+		const baseNoExt = r.rel.slice(0, -3);
+		// 命名空间导入：路由文件可能只导出 onRequest<Method>（如 image/list.js 仅 onRequestGet），
+		// 不保证有 onRequest；entry.js 按 onRequest → onRequest<Method> → 405 依次分发
+		imports.push(`import * as m${i} from "../functions/api/${baseNoExt}.js";`);
+		entries.push(`\t{ segs: ${JSON.stringify(r.segs)}, mod: m${i} }, // ${r.rel}`);
+	});
+	const body = [
+		...lines,
+		...imports,
+		"",
+		"export const apiRoutes = [",
+		...entries,
+		"];",
+		"",
+	].join("\n");
+
+	const dst = resolve(ADMIN_CF, "worker", "routes.generated.js");
+	await mkdir(dirname(dst), { recursive: true });
+	await writeFile(dst, body, "utf8");
+	log(`路由表：${routes.length} 条路由 → ${dst}`);
+	return routes.length;
+}
+
 async function main() {
 	// 1) 清理旧生成物（api/** 全量 + _shared 纯模块）；KEEP 集内的 api 文件先内存备份，生成后写回
 	const keepApiFiles = [...KEEP].filter((k) => k.startsWith("functions/api/"));
@@ -251,13 +340,25 @@ async function main() {
 		await writeFile(p, text, "utf8");
 	}
 
-	// 6) 写 manifest（审计：哪些文件是生成的）
+	// 6) Track C：生成 Worker 路由表（基于终态 functions/api/**，含 KEEP 写回后的文件）
+	const routeCount = await generateWorkerRoutes();
+
+	// 7) 写 manifest（审计：哪些文件是生成的）
 	await writeFile(
 		MANIFEST,
-		JSON.stringify({ generated, keep: [...KEEP], keptVendor: true }, null, "\t") + "\n",
+		JSON.stringify(
+			{
+				generated,
+				keep: [...KEEP],
+				keptVendor: true,
+				workerRoutes: "worker/routes.generated.js",
+			},
+			null,
+			"\t",
+		) + "\n",
 		"utf8",
 	);
-	log(`完成：生成 ${generated.length} 个文件，manifest → ${MANIFEST}`);
+	log(`完成：生成 ${generated.length} 个文件（+ ${routeCount} 条 Worker 路由），manifest → ${MANIFEST}`);
 }
 
 main().catch((err) => {

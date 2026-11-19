@@ -1,10 +1,33 @@
 {
-	// wrangler.jsonc
-	// TODO: 改成你在 Cloudflare 上的 Worker 项目名
-    "name": "my-blog",
+	// wrangler.jsonc —— Firefly 博客 + 后台管理（Workers 变体，Track C）
+	// 设计文档：docs/plans/2026-11-19-workers-admin-variant-design.md
+	//
+	// 部署流程：pnpm deploy:workers（CF 布局构建 → dist/client + 组装 admin-cf → wrangler deploy）
+	// 一次性配置：KV namespace + secrets（见 DEPLOYMENT.md「Track C」小节），KV id 填入下方占位符处
+
+	"name": "firefly-hyde",
 	"compatibility_date": "2025-01-01",
 	"compatibility_flags": ["nodejs_compat"],
+
+	// Worker 入口：/api/* 路由到 admin-cf/functions 处理器；其余经 env.ASSETS 出静态资产
+	"main": "admin-cf/worker/entry.js",
+
 	"assets": {
-		"directory": "./dist"
-	}
+		// CF 布局：CF_WORKERS=1 astro build 输出在 dist/client（见 scripts/site-root.ts）
+		"directory": "./dist/client",
+		"binding": "ASSETS",
+		// /api/* 一律先交给 User Worker（否则未命中静态资产时会被 404-page 吞掉，到不了路由）：
+		// 2026-11 本地 wrangler dev 实测——设 not_found_handling:"404-page" 且不设 run_worker_first 时，
+		// /api/* 全部返回 404/405；run_worker_first 数组形式在 wrangler 4.147 可用（config-schema.json 实测）。
+		"run_worker_first": ["/api/*"]
+		// 不设 not_found_handling：未命中静态资产 → 进入 worker → entry.js serveStatic 兜底 /404 页
+		// （CF html_handling 自动把 /404 映射到 404.html）；未命中的 /api/* 由 worker 静态直出。
+		// 注：wrangler 4.147 的 assets schema 不支持 exclude/headers（实测 config-schema.json）。
+		// Pages 专用产物 functions/ 由 scripts/deploy-workers.mjs 追加进 <assets directory>/.assetsignore
+		// 忽略（否则 API 源码当静态文件外泄）；_headers 保留——wrangler 识别静态资产目录下的
+		// _headers 文件（实测 “Parsed N valid header rules”），缓存/安全头靠它生效。
+	},
+
+	// KV：CF 账号内创建后把 namespace id 填回（npx wrangler kv namespace create FIREFLY_KV）
+	"kv_namespaces": [{ "binding": "FIREFLY_KV", "id": "<PASTE-YOUR-KV-NAMESPACE-ID>" }]
 }

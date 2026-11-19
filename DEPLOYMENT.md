@@ -1,18 +1,21 @@
-# 部署方案：EdgeOne / Cloudflare 双轨（二选一）
+# 部署方案：EdgeOne / Cloudflare 双轨（二选一）+ Workers 单 worker 形态（三选一）
 
-本仓库并存**两套后台管理（admin）部署形态**，同一站点/域名只能启用其一，由你根据部署情况选择：
+本仓库并存**两套后台管理（admin）部署形态**，同一站点/域名只能启用其一，由你根据部署情况选择；另增 **Track C（Workers 单 worker 形态）**——后台 API 直接跑在 Cloudflare Worker 代码里（复用 admin-cf/functions 处理器），无 Pages 项目：
 
 | 轨道 | 平台 | 后台代码 | 构建开关 | 部署 | 验证 |
 |---|---|---|---|---|---|
 | A | 腾讯 EdgeOne Makers | `admin/`（edge-functions + cloud-functions + middleware.js） | `BUILD_ADMIN=1 pnpm build` | `npx edgeone pages deploy ./dist` | `npx tsx scripts/verify-deploy.ts` |
 | B | Cloudflare Pages | `admin-cf/`（functions/ + Pages Functions） | `CF_WORKERS=1 pnpm build` + `BUILD_ADMIN_CF=1 node scripts/assemble-admin-dist-cf.mjs` | `pnpm deploy:cf` | `CF_ORIGIN=... npx tsx scripts/verify-deploy-cf.ts` |
-两套共享同一份 CNB 仓库与同一套后台环境变量（secrets）语义；**选择 = 选 CI 轨道 + 把域名指向对应平台**。
+| C | Cloudflare Workers（静态资产 + worker 代码） | `admin-cf/worker/entry.js` 路由到 `admin-cf/functions/`（处理器与 B 共用，业务零改动） | 同 B（`CF_WORKERS=1 pnpm build` + `BUILD_ADMIN_CF=1` 组装） | `pnpm deploy:workers`（`wrangler deploy`，读仓库根 `wrangler.jsonc`） | `CF_ORIGIN=<workers.dev 地址> pnpm verify-deploy-cf` |
+
+两套共享同一份 CNB 仓库与同一套后台环境变量（secrets）语义；**选择 = 选 CI 轨道 + 把域名指向对应平台**；C 轨道不走 CNB CI（手动 `pnpm deploy:workers` 部署，与 B 互斥启用）。
 
 ## 1. 选择原则（只能二选一）
 
 - 同一自定义域名/DNS 只能指向一个平台的源站；`/api/*` 函数与 KV 也各归各平台。
 - 选 A（EdgeOne）：保持现状，`DEPLOY_TARGET` 不设置（或 `edgeone`）。
 - 选 B（Cloudflare）：`DEPLOY_TARGET=cloudflare`（CNB 流水线变量），完成 §3 一次性配置后切换域名。
+- 选 C（Workers 单 worker 形态）：不走 CNB CI，手动 `pnpm deploy:workers`，完成 §3C 一次性配置；与 B 互斥（同一后台同一时刻只挂一个 CF 产品，避免双写 CNB）。
 - Git 写回通道（后台保存文章/配置 → CNB commit → push）两平台共用同一个 CNB 仓库；push 触发的构建部署跟随 `DEPLOY_TARGET`，即切到 B 后后台的保存自动走 CF 发布。
 
 ## 2. CI 切换（CNB 流水线）
@@ -52,6 +55,37 @@
    详见 [admin-cf/README.md](admin-cf/README.md)。
 7. **自定义域名**：把博客域名指向 CF Pages（控制台 Custom Domains），EdgeOne 侧域名解绑/保留（保留作回滚冷备，停止写入即可）。
 
+## 3C. 选 C（Workers 单 worker 形态）时的一次性配置
+
+C 轨道把后台 API 直接跑在 Cloudflare **Worker 代码**里（`admin-cf/worker/entry.js` 路由 `/api/*` 到
+`admin-cf/functions/` 处理器，静态资产经 `env.ASSETS` 提供；设计文档见
+`docs/plans/2026-11-19-workers-admin-variant-design.md`）。无 Pages 项目、无 CI，手动部署：
+
+1. **Worker**：`wrangler deploy` 会自动创建同名 worker（`wrangler.jsonc` 的 `name`，当前 `firefly-hyde`，账号 subdomain 即线上前缀，如 `firefly-hyde.mourn.workers.dev`）。
+2. **KV 命名空间 + 绑定**（id 写进 `wrangler.jsonc` 的 `kv_namespaces`）：
+   ```
+   npx wrangler kv namespace create FIREFLY_KV
+   # 把返回的 namespace id 填回 wrangler.jsonc（替换 <PASTE-YOUR-KV-NAMESPACE-ID>）
+   ```
+3. **secrets**（与 B 同名同语义；Worker 级）：
+   `ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`JWT_SECRET`、`CNB_TOKEN`、`CNB_USERNAME`、`CNB_REPO`、`CNB_BRANCH`、`GIT_AUTHOR_NAME`（可选）、`GIT_AUTHOR_EMAIL`（可选）、`PUBLIC_ALLOWED_ORIGIN`、`WECHAT_WORK_WEBHOOK`（可选）、`FRIEND_APPLY_WEBHOOK`（可选）、`QINIU_ACCESS_KEY` / `QINIU_SECRET_KEY`（图床启用时）
+   ```
+   npx wrangler secret put <KEY>   # 逐个，或控制台（Workers & Pages → 该 worker → Settings）
+   ```
+4. **KV 数据迁移**（如从 EdgeOne 切过来，同 §3.6 流程，批量导入 Worker 绑定的 KV）：
+   ```
+   cd admin-cf
+   node scripts/kv-sync.mjs <EDGEONE_ADMIN_ORIGIN> <USERNAME> '<PASSWORD>'
+   npx wrangler kv key bulk FIREFLY_KV --json kv-export.json --remote
+   ```
+5. **部署**：`pnpm deploy:workers`（= gen-functions → `CF_WORKERS=1 pnpm build` → `BUILD_ADMIN_CF=1` 组装 → `wrangler deploy`；含 KV 占位符守卫与资产根校验）。
+6. **本地调试**：`npx wrangler dev --kv=FIREFLY_KV`（KV 本地模拟；secrets 放仓库根 `.dev.vars`，已 gitignore；`wrangler.jsonc` 的 KV 占位符 id 不影响本地 dev）。
+
+与 B 的行为差异（有意，见设计文档 §3.2）：
+- 未命中函数路由的 `/api/*`（如博客静态数据 `/api/*.json`）走静态回退、保持公开；B（Pages）上这类路径会被全局中间件的 cookie 检查拦成 401。
+- 命中函数路由的鉴权/限流行为与 B 完全一致（middleware + requireAuth + KV 登录限流）。
+- `assets.exclude` 已把 `functions/**`、`_routes.json`、`_headers` 挡在静态资产外（B 的 `functions/` 是部署约定，C 里它们是 worker 代码的源码，不能当静态文件上传）。
+
 ## 4. 回滚（B → A）
 
 1. `DEPLOY_TARGET` 改回空值（或 `edgeone`），push 触发 EdgeOne 链路重建部署
@@ -64,6 +98,7 @@
 |---|---|---|
 | A | `cd admin && pnpm dev`（5173，proxy /api → 8088） | `edgeone makers dev`（8088） |
 | B | `cd admin-cf && pnpm dev`（5173，proxy /api → 8788） | `npx wrangler pages dev`（8788，functions/ + KV 本地模拟） |
+| C | `cd admin-cf && VITE_API_BASE=http://localhost:8787 pnpm dev`（5173，proxy /api → 8787） | `npx wrangler dev --kv=FIREFLY_KV`（默认 8787，worker 入口 + KV 本地模拟；secrets 放 `.dev.vars`） |
 
 ## 6. 日常维护
 
@@ -72,6 +107,8 @@
 - 生成物审计：`admin-cf/functions/.generated-manifest.json`
 
 ## 7. CF 实机验收清单（P5/P6，需凭据由你执行）
+
+C（Workers 形态）同样适用本清单：`CF_ORIGIN` 设为 workers.dev 域名（如 `https://firefly-hyde.mourn.workers.dev`），部署步骤换成 §3C.5（`pnpm deploy:workers`），「CF 部署后状态确认」手动跑 `CF_ORIGIN=... pnpm verify-deploy-cf`（C 不在 CI 里）。
 
 本地已验证 plumbing（读树/写树/写 commit/写 ref + 增量树传播 + 门面读）；`git.clone(noCheckout)` 与 `git.push`（http 网络路径）只能线上验证。按序执行：
 
