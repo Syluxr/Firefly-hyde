@@ -260,7 +260,7 @@ import { externalMomentsConfig } from "@/config/externalMomentsConfig";
           <h1>写说说</h1>
         </div>
         <div class="nav-right">
-          <a href="/adminmn/" class="back-link">
+          <a href="/admin-legacy/" class="back-link">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
             <span>后台</span>
           </a>
@@ -385,7 +385,7 @@ import { externalMomentsConfig } from "@/config/externalMomentsConfig";
     // ===== 退出 =====
     function doLogout() {
       sessionStorage.removeItem("admin_auth");
-      window.location.href = "/adminmn/";
+      window.location.href = "/admin-legacy/";
     }
     // ===== Token 验证 =====
     function setStatus(ok, text) {
@@ -705,7 +705,7 @@ import { externalMomentsConfig } from "@/config/externalMomentsConfig";
     (function() {
       // 未登录则跳转回后台入口
       if (sessionStorage.getItem("admin_auth") !== "1") {
-        window.location.href = "/adminmn/";
+        window.location.href = "/admin-legacy/";
         return;
       }
       // 预填 Token 输入框
