@@ -24,7 +24,7 @@
 import { cp, mkdir, readFile, rm, stat, writeFile, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, resolve, join } from "node:path";
+import { dirname, resolve, join, sep } from "node:path";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ADMIN_CF = resolve(__dirname, "..");
@@ -55,6 +55,20 @@ async function listFilesRecursive(dir, out = []) {
 		else if (entry.isFile()) out.push(full);
 	}
 	return out;
+}
+
+/**
+ * 计算相对 base 的仓库相对路径，**统一用正斜杠**。
+ *
+ * 必须归一化：Windows 下 path.relative/slice 会产出 `api\posts\index.js`，
+ * 而下方所有 `rel === "api/posts/index.js"` 之类的判断都以正斜杠书写，
+ * 直接比较会静默失配（既不报错也不生效），导致：
+ *   - posts/index.js 的 node:fs 改写被跳过 → CF Workers 运行时 import 失败
+ *   - catch-all 改名被跳过 → 生成 `[[path]].js`（EdgeOne 语法），CF 不识别
+ * 2026-11 审计实测确认。
+ */
+function toRepoRel(base, full) {
+	return full.slice(base.length + 1).split(sep).join("/");
 }
 
 /** edge 派生文件改写：getKV 换 CF 绑定访问，其余 firefly_kv 字样替换 */
@@ -93,8 +107,11 @@ function transformPostsIndex(src) {
 	);
 	out = out.replace(
 		/const filePath = join\(dir, absPath\);\n(\t+)let raw;\n(\t+)try \{\n(\t+)raw = await readFile\(filePath, "utf8"\);\n(\t+)\} catch \{\n(\t+)continue;\n(\t+)\}/,
-		"$1let raw;\n$2try {\n$2\traw = await dir.read(absPath);\n$3} catch {\n$3\tcontinue;\n$4}\n$4if (raw == null) continue; // 文件已被并发删除，跳过",
+		// 每组直接用原缩进：$1=let raw 层、$2=try、$3=raw=、$4=} catch、$5=continue、$6=}
+		"$1let raw;\n$2try {\n$3raw = await dir.read(absPath);\n$4} catch {\n$5continue;\n$6}\n$1if (raw == null) continue; // 文件已被并发删除，跳过",
 	);
+	// 消除替换后 `let raw;` 行可能残留的多余前导空白（正则已吞掉原行首，此处兜底归一）
+	out = out.replace(/^[ \t]+(let raw;)$/m, "\t\t\t\t$1");
 	// 注释同步（工作树 → 仓库门面）
 	out = out.replace(
 		"// 在工作树内再读一遍并改写，保证与 clone 内容一致",
@@ -104,6 +121,45 @@ function transformPostsIndex(src) {
 		throw new Error("posts/index.js 专项改写未命中（源码结构可能已变化），请人工检查");
 	}
 	return out;
+}
+
+/**
+ * friend-apply.js 专项（CF）：IP 取值优先级改写。
+ *
+ * EdgeOne 源里 `x-forwarded-for` 优先、`cf-connecting-ip` 兜底；在 CF 上这个顺序是错的——
+ * cf-connecting-ip 由边缘写入且客户端不可伪造，而 x-forwarded-for 可被请求方随意填写。
+ * 顺序反了意味着攻击者每次带一个不同 XFF 就能绕过 friend_apply_rl_* 的 IP 限流。
+ * 该改写放在生成器里（而非直接改产物），保证重跑 gen 不会丢失。
+ */
+function transformFriendApplyIp(src) {
+	const OLD = `	const xff = h.get("x-forwarded-for") || h.get("X-Forwarded-For");
+	if (xff) {
+		const first = xff.split(",")[0].trim();
+		if (first) return first;
+	}
+	if (context.clientIp) return String(context.clientIp);
+	const real = h.get("x-real-ip") || h.get("cf-connecting-ip");
+	if (real) return real.trim();
+	return "unknown";`;
+	const NEW = `	// CF：cf-connecting-ip 由边缘写入、客户端不可伪造，必须优先于可伪造的 x-forwarded-for，
+	// 否则每次伪造不同 XFF 即可绕过 IP 限流。
+	const cfIp = h.get("cf-connecting-ip");
+	if (cfIp) return cfIp.trim();
+	const xff = h.get("x-forwarded-for") || h.get("X-Forwarded-For");
+	if (xff) {
+		const first = xff.split(",")[0].trim();
+		if (first) return first;
+	}
+	if (context.clientIp) return String(context.clientIp);
+	const real = h.get("x-real-ip");
+	if (real) return real.trim();
+	return "unknown";`;
+	if (!src.includes(OLD)) {
+		throw new Error(
+			"friend-apply.js IP 取值改写未命中（上游 admin/ 源码结构可能已变化），请人工检查",
+		);
+	}
+	return src.replace(OLD, NEW);
 }
 
 async function main() {
@@ -124,11 +180,13 @@ async function main() {
 	// 2) edge 派生：admin/edge-functions/api/** → functions/api/**
 	const edgeFiles = await listFilesRecursive(resolve(ADMIN, "edge-functions/api"));
 	for (const src of edgeFiles) {
-		const rel = src.slice(resolve(ADMIN, "edge-functions").length + 1); // api/...
+		const rel = toRepoRel(resolve(ADMIN, "edge-functions"), src); // api/...
 		const dst = resolve(FUNCS, rel);
 		await mkdir(dirname(dst), { recursive: true });
 		const text = transformEdge(await readFile(src, "utf8"));
-		await writeFile(dst, text, "utf8");
+		const finalText =
+			rel === "api/public/friend-apply.js" ? transformFriendApplyIp(text) : text;
+		await writeFile(dst, finalText, "utf8");
 		generated.push(rel);
 	}
 	log(`edge 派生：${edgeFiles.length} 个文件`);
@@ -136,7 +194,7 @@ async function main() {
 	// 3) cloud 派生：admin/cloud-functions/api/** → functions/api/**（跳过 login.js）
 	const cloudFiles = await listFilesRecursive(resolve(ADMIN, "cloud-functions/api"));
 	for (const src of cloudFiles) {
-		const rel = src.slice(resolve(ADMIN, "cloud-functions").length + 1); // api/...
+		const rel = toRepoRel(resolve(ADMIN, "cloud-functions"), src); // api/...
 		if (rel === "api/auth/login.js") continue; // KEEP：CF Web Crypto 版
 		const dstBase = resolve(FUNCS, rel);
 		const dst =
@@ -151,6 +209,30 @@ async function main() {
 		generated.push(
 			rel === "api/posts/[[path]].js" ? "api/posts/[[...path]].js" : rel,
 		);
+	}
+
+	// 守卫：CF 变体的两处关键产物必须存在，否则说明上面的 rel 判断又失配了（静默失败）
+	const MUST_HAVE = [
+		["api/posts/[[...path]].js", "CF catch-all 路由（EdgeOne 为 [[path]]，CF 必须 [[...path]]）"],
+	];
+	for (const [rel, why] of MUST_HAVE) {
+		if (!existsSync(resolve(FUNCS, rel))) {
+			throw new Error(`生成缺失：functions/${rel}（${why}）`);
+		}
+	}
+	{
+		// posts/index.js 不得残留 Node 内置依赖（Workers 无 node:fs/node:path）
+		const postsIndex = await readFile(resolve(FUNCS, "api/posts/index.js"), "utf8");
+		if (/from "node:/.test(postsIndex)) {
+			throw new Error(
+				"生成失败：functions/api/posts/index.js 仍含 node: 内置依赖，CF Workers 运行时将崩溃",
+			);
+		}
+		if (!postsIndex.includes("dir.read(absPath)")) {
+			throw new Error(
+				"生成失败：functions/api/posts/index.js 未改用仓库门面 dir.read(absPath)",
+			);
+		}
 	}
 	log(`cloud 派生：${cloudFiles.length - 1} 个文件（login.js 手工维护）`);
 

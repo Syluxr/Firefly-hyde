@@ -46,8 +46,12 @@ export async function middleware(context, next) {
 	// 白名单放行
 	if (isPublic(pathname)) return next();
 
-	// 诊断模式：?diag=1 直接放行（与 EdgeOne 版一致，联调用）
-	if (searchParams.get("diag") === "1") return next();
+	// 诊断模式：?diag=1 直接放行（联调用）。
+	// 仅在显式开启 ADMIN_DIAG=1 时生效——默认关闭，避免生产环境存在「跳过鉴权」的旁路：
+	// 该参数会让 /api/* 绕过 cookie 检查直达下游函数（下游仍验签，但等于多暴露一层攻击面）。
+	if (context.env?.ADMIN_DIAG === "1" && searchParams.get("diag") === "1") {
+		return next();
+	}
 
 	// 其余 /api/* 要求带会话 Cookie；签名是否有效由下游函数验签
 	const token = readCookie(request.headers.get("cookie"), "firefly_admin_token");

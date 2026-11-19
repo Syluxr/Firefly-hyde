@@ -81,13 +81,17 @@ function clip(s, max) {
 function getClientIp(context) {
 	const req = context.request;
 	const h = req.headers;
+	// CF：cf-connecting-ip 由边缘写入、客户端不可伪造，必须优先于可伪造的 x-forwarded-for，
+	// 否则每次伪造不同 XFF 即可绕过 IP 限流。
+	const cfIp = h.get("cf-connecting-ip");
+	if (cfIp) return cfIp.trim();
 	const xff = h.get("x-forwarded-for") || h.get("X-Forwarded-For");
 	if (xff) {
 		const first = xff.split(",")[0].trim();
 		if (first) return first;
 	}
 	if (context.clientIp) return String(context.clientIp);
-	const real = h.get("x-real-ip") || h.get("cf-connecting-ip");
+	const real = h.get("x-real-ip");
 	if (real) return real.trim();
 	return "unknown";
 }

@@ -19,6 +19,67 @@ import { signJwt } from "../../_shared/jwt-cf.js";
 const SESSION_COOKIE = "firefly_admin_token";
 const DEFAULT_MAX_AGE = 60 * 60 * 24 * 7; // 7 天
 
+// ---------- 登录失败限流（防暴力破解） ----------
+//
+// 为什么必须有：/api/auth/login 在中间件白名单内，任何人不带凭证即可调用。
+// 没有限流时，攻击者可对单个已知用户名无限次猜测密码；PBKDF2 只提高单次成本，
+// 不阻止持续尝试（CF 免费/付费层也不对 Pages Functions 做自动限流）。
+//
+// 策略：按「IP + 用户名」分桶，15 分钟窗口内失败 5 次即 429。
+// 只统计失败（成功登录清零），避免正常用户被自己前几次手误锁死。
+const RL_PREFIX = "login_rl_";
+const RL_MAX_FAILS = 5;
+const RL_WINDOW_MS = 15 * 60 * 1000;
+
+function getClientIp(context) {
+	const h = context.request.headers;
+	// cf-connecting-ip 由边缘写入、客户端不可伪造（优先于可伪造的 x-forwarded-for）
+	const cfIp = h.get("cf-connecting-ip");
+	if (cfIp) return cfIp.trim();
+	const xff = h.get("x-forwarded-for");
+	if (xff) {
+		const first = xff.split(",")[0].trim();
+		if (first) return first;
+	}
+	return "unknown";
+}
+
+async function hashKey(s) {
+	const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+	const bytes = new Uint8Array(buf);
+	let hex = "";
+	for (let i = 0; i < 16; i++) hex += bytes[i].toString(16).padStart(2, "0");
+	return hex;
+}
+
+async function readFailState(kv, key) {
+	if (!kv) return { key, count: 0, windowStart: Date.now() };
+	const rec = await kv.get(key, { type: "json" });
+	const now = Date.now();
+	if (!rec || typeof rec !== "object") return { key, count: 0, windowStart: now };
+	const start = Number(rec.windowStart) || now;
+	if (now - start >= RL_WINDOW_MS) return { key, count: 0, windowStart: now };
+	return { key, count: Number(rec.count) || 0, windowStart: start };
+}
+
+async function bumpFail(kv, state) {
+	if (!kv) return;
+	await kv.put(
+		state.key,
+		JSON.stringify({ count: (state.count || 0) + 1, windowStart: state.windowStart }),
+		{ expirationTtl: Math.ceil(RL_WINDOW_MS / 1000) },
+	);
+}
+
+async function clearFail(kv, key) {
+	if (!kv) return;
+	try {
+		await kv.delete(key);
+	} catch {
+		// 清限流失败不影响登录成功
+	}
+}
+
 // ---------- Web Crypto PBKDF2（替代 node:crypto pbkdf2Sync） ----------
 
 function b64decode(str) {
@@ -127,11 +188,28 @@ export async function onRequest(context) {
 	}
 
 	const usernameOk = username === expectedUsername;
+
+	// 限流键：IP + 用户名（用户名归一化，避免大小写变体绕过）
+	const kv = env.FIREFLY_KV;
+	const rlKey = `${RL_PREFIX}${await hashKey(`${getClientIp(context)}|${username.toLowerCase()}`)}`;
+	const rlState = await readFailState(kv, rlKey);
+	if (rlState.count >= RL_MAX_FAILS) {
+		return json(
+			{ error: "尝试次数过多，请稍后再试" },
+			429,
+			{ "Retry-After": String(Math.ceil(RL_WINDOW_MS / 1000)) },
+		);
+	}
+
 	const passwordOk = await verifyPassword(password, passwordHash);
 
 	if (!usernameOk || !passwordOk) {
+		await bumpFail(kv, rlState);
 		return json({ error: "用户名或密码错误" }, 401);
 	}
+
+	// 登录成功清零该分桶，避免历史失败影响后续登录
+	await clearFail(kv, rlKey);
 
 	const token = await signJwt({ sub: username }, jwtSecret);
 

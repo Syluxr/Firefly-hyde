@@ -6,7 +6,6 @@
 |---|---|---|---|---|---|
 | A | 腾讯 EdgeOne Makers | `admin/`（edge-functions + cloud-functions + middleware.js） | `BUILD_ADMIN=1 pnpm build` | `npx edgeone pages deploy ./dist` | `npx tsx scripts/verify-deploy.ts` |
 | B | Cloudflare Pages | `admin-cf/`（functions/ + Pages Functions） | `CF_WORKERS=1 pnpm build` + `BUILD_ADMIN_CF=1 node scripts/assemble-admin-dist-cf.mjs` | `pnpm deploy:cf` | `CF_ORIGIN=... npx tsx scripts/verify-deploy-cf.ts` |
-
 两套共享同一份 CNB 仓库与同一套后台环境变量（secrets）语义；**选择 = 选 CI 轨道 + 把域名指向对应平台**。
 
 ## 1. 选择原则（只能二选一）
@@ -77,10 +76,13 @@
 本地已验证 plumbing（读树/写树/写 commit/写 ref + 增量树传播 + 门面读）；`git.clone(noCheckout)` 与 `git.push`（http 网络路径）只能线上验证。按序执行：
 
 1. **前置**：完成 §3 全部一次性配置（Pages 项目、KV 绑定、secrets、CNB 变量 `DEPLOY_TARGET=cloudflare`）。
-2. **wrangler 参数核对**（首次）：本机 `npx wrangler pages deploy --help`，确认当前版本的 `--functions` 参数名；不符则调整 `scripts/deploy-cf.mjs` L47 命令。
+2. **部署命令**：`pnpm deploy:cf`（`CF_PAGES_PROJECT=<项目名>`）。注意 `wrangler pages deploy`
+   **没有** `--functions` 参数——Pages 按目录约定识别函数，assemble 阶段已把
+   `admin-cf/functions` 复制到 `<siteRoot>/functions`；`deploy-cf.mjs` 会校验该目录存在。
 3. **首次部署**：push 任意提交触发流水线，确认「编译项目（Cloudflare）→ 部署到 Cloudflare Pages → CF 部署后状态确认」三阶段通过（失败阶段看日志）。
 4. **只读链路**：浏览器访问 `<CF_ORIGIN>/admin/#/`，登录后核对动态/公告/友链/引用等列表与 EdgeOne 侧一致（数据来自 FIREFLY_KV，确认 §3.6 kv-sync 已迁移）。
 5. **登录（PBKDF2 写密钥校验）**：用 `ADMIN_USERNAME` + 原密码登录；失败检查 `ADMIN_PASSWORD_HASH` 是否两侧一致。
+   连续 5 次失败会返回 429（15 分钟窗口，按 IP+用户名分桶）——这是预期的防爆破行为。
 6. **写链路（关键）**：后台改一篇短文 → 保存。预期：CNB 出现新 commit（作者 `GIT_AUTHOR_NAME/EMAIL`），该 push 再触发流水线自动发布 CF。30s 内保存成功且页面生效即通过。
    - 若保存超时/报错：看 CF Pages 函数日志（Console → Logs），常见为 `CNB_TOKEN` 权限不足、shallow clone 过大（30s wall-clock 上限）——后续可将 clone depth 调小或拆分。
 7. **缓存与版本**：`CF_ORIGIN=<CF 域名> pnpm verify-deploy-cf` 通过（build-info.json commit 一致 + cf-cache-status）。

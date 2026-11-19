@@ -5,8 +5,6 @@
  *
  * 读走 CNB raw；写走 isomorphic-git（见 docs/admin-console-plan.md）。
  */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { CnbError, getRaw, listMarkdownFiles } from "../../_shared/cnb.js";
 import {
 	extractExcerpt,
@@ -130,16 +128,16 @@ export async function onRequestPost(context) {
 
 		const published = [];
 		const result = await commitAndPush(context.env, message, async (dir) => {
-			// 在工作树内再读一遍并改写，保证与 clone 内容一致
+			// dir 为内存仓库门面（无工作树）：再读一遍并改写，保证与仓库内容一致
 			for (const meta of draftMetas) {
 				const absPath = `${BLOG_DIR}/${meta.path}`;
-				const filePath = join(dir, absPath);
 				let raw;
 				try {
-					raw = await readFile(filePath, "utf8");
+					raw = await dir.read(absPath);
 				} catch {
 					continue;
 				}
+				if (raw == null) continue; // 文件已被并发删除，跳过
 				const { frontmatter, body: postBody } = parsePost(raw);
 				if (frontmatter.draft !== true) continue;
 				frontmatter.draft = false;

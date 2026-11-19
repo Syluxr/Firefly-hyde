@@ -43,13 +43,23 @@ if (!existsSync(resolve(ROOT, siteRoot, "build-info.json"))) {
 	process.exit(1);
 }
 
-// --functions 子命令/参数名以本机 wrangler 版本为准（实现验收时 npx wrangler pages deploy --help 核对）
-const cmd = `pnpm exec wrangler pages deploy ${siteRoot} --functions admin-cf/functions --project-name ${project}`;
+// `wrangler pages deploy` 没有 --functions 参数（2026-11 实测 --help 确认）：
+// Pages 按目录约定从输出目录下的 functions/ 识别函数，故 assemble 阶段已把
+// admin-cf/functions 复制到 <siteRoot>/functions。此处只校验它到位，不再传 --functions。
+if (!existsSync(resolve(ROOT, siteRoot, "functions"))) {
+	console.error(
+		`[deploy-cf] 未找到 ${siteRoot}/functions/：Pages Functions 未装配。\n` +
+			"  请重新执行 BUILD_ADMIN_CF=1 node scripts/assemble-admin-dist-cf.mjs（它会复制 functions/ 到输出目录）",
+	);
+	process.exit(1);
+}
+
+const cmd = `pnpm exec wrangler pages deploy ${siteRoot} --project-name ${project} --commit-dirty=true`;
 console.log(`[deploy-cf] ${cmd}`);
 try {
 	execSync(cmd, { cwd: ROOT, stdio: "inherit" });
 } catch {
-	console.error("[deploy-cf] 部署失败（wrangler 非零退出）。若提示 --functions 参数不存在，请核对 wrangler 版本并调整本脚本命令。");
+	console.error("[deploy-cf] 部署失败（wrangler 非零退出）。请检查 CF_API_TOKEN 与项目名是否正确。");
 	process.exit(1);
 }
-console.log(`[deploy-cf] 完成：${project}（${siteRoot} + admin-cf/functions）`);
+console.log(`[deploy-cf] 完成：${project}（${siteRoot}，含 Pages Functions）`);
