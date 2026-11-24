@@ -11,7 +11,12 @@
  * 凭据：wrangler 自动读取 CF_API_TOKEN 环境变量（或本机 .wrangler 登录态）。
  *
  * 前置（一次性，CF 账号侧，见 DEPLOYMENT.md「Track C」）：
- *   1. npx wrangler kv namespace create FIREFLY_KV → 把 namespace id 填回 wrangler.jsonc
+ *   1. KV 绑定：npx wrangler kv namespace create FIREFLY_KV 拿到 namespace id，
+ *      然后在 Cloudflare Workers Builds 的项目环境变量里加 FIREFLY_KV_ID=<该 id>
+ *      （本地部署则 export FIREFLY_KV_ID=<该 id>）。构建脚本会把它注入临时 wrangler 配置，
+ *      无需修改仓库里的 wrangler.jsonc，id 也不进版本库。
+ *      不要只靠控制台手工绑定：wrangler 以配置文件为准，下一次部署会把它覆盖掉（workers-sdk#9528）。
+ *      未提供该变量时部署仍成功，但后台 KV 功能（登录限流、说说/友链等）不可用。
  *   2. npx wrangler secret put <KEY> ...（ADMIN_USERNAME / ADMIN_PASSWORD_HASH / JWT_SECRET / CNB_* / ...）
  *   3. 如需 EdgeOne 存量数据：node admin-cf/scripts/kv-sync.mjs <EDGEONE_ADMIN_ORIGIN> <USER> '<PASS>'
  *      → npx wrangler kv key bulk FIREFLY_KV --json kv-export.json --remote
@@ -21,31 +26,26 @@
  */
 
 import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { ROOT, buildWorkers } from "./workers-build.mjs";
 
 function log(msg) {
 	console.log(`[deploy-workers] ${msg}`);
 }
 
-// 0) 守卫：KV namespace id 不能是占位符（否则 wrangler deploy 会报无效 kv id，晚发现）
-const cfgRaw = readFileSync(`${ROOT}/wrangler.jsonc`, "utf8");
-if (cfgRaw.includes("<PASTE-YOUR-KV-NAMESPACE-ID>")) {
-	console.error(
-		"[deploy-workers] wrangler.jsonc 的 FIREFLY_KV 还是占位符。\n" +
-			"  请先在 CF 账号内创建 KV 命名空间，并把返回的 id 填回 wrangler.jsonc：\n" +
-			"    npx wrangler kv namespace create FIREFLY_KV\n" +
-			"  然后重跑 pnpm deploy:workers（一次性 secrets 配置见 DEPLOYMENT.md「Track C」）。",
-	);
-	process.exit(1);
-}
-
-// 1) 构建（gen-functions → CF_WORKERS=1 pnpm build → BUILD_ADMIN_CF=1 组装 → 守卫/忽略项/重定向清理）
-buildWorkers();
+// 1) 构建 + KV 绑定注入（返回非 null 表示要额外指定配置文件）
+const configPath = buildWorkers();
 
 // 2) 部署（wrangler 读仓库根 wrangler.jsonc：main 代码 + 静态资产 + KV 绑定一起上）
-log("$ pnpm exec wrangler deploy");
-execSync("pnpm exec wrangler deploy", { cwd: ROOT, stdio: "inherit", env: process.env });
-log("完成：dist/client（含 Worker 入口 + Pages 兼容函数 + KV 绑定）已部署。");
+const deployCmd = configPath
+	? `pnpm exec wrangler deploy --config "${configPath}"`
+	: "pnpm exec wrangler deploy";
+log(`$ ${deployCmd}`);
+execSync(deployCmd, { cwd: ROOT, stdio: "inherit", env: process.env });
+log("完成：dist/client（含 Worker 入口 + Pages 兼容函数）已部署。");
 log("  后台地址：https://<worker>.<account-subdomain>.workers.dev/admin/");
+log(
+	configPath
+		? "  KV 绑定：已随本次部署注入 FIREFLY_KV。"
+		: "  KV 绑定：未设置 FIREFLY_KV_ID，本次部署不含 KV 绑定（KV 功能降级）。",
+);
 log("  验证：CF_ORIGIN=<该地址> pnpm verify-deploy-cf");

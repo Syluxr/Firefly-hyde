@@ -12,10 +12,18 @@
  *
  * 产物是「一条 wrangler deploy 命令即可上线」的 dist/client：build-workers 只构建不部署
  * （CI 的 deploy command 再跑 `npx wrangler deploy`），deploy-workers 构建后直接部署。
+ *
+ * CI 兜底：wrangler.jsonc 的 build.command 也是 `pnpm build:workers`。即使 Workers Builds 控制台的
+ * Build command 仍是旧的 `pnpm build`（EdgeOne 布局、产物在 dist/），deploy 阶段 wrangler 也会按
+ * build.command 再构建一次，因此仍能拿到 dist/client；若控制台已正确配置，本脚本靠 alreadyBuilt()
+ * 在 CI 中短路，避免重复构建。
+ *
+ * KV 绑定：本脚本是唯一把 FIREFLY_KV_ID 注入 wrangler 配置的地方（见 materializeWranglerConfig），
+ * 无该环境变量时不做任何绑定处理。
  */
 
 import { execSync } from "node:child_process";
-import { appendFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { appendFileSync, readFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
@@ -32,7 +40,115 @@ function run(cmd, env = {}) {
 	execSync(cmd, { cwd: ROOT, stdio: "inherit", env: { ...process.env, ...env } });
 }
 
+/**
+ * KV 绑定的环境变量注入。
+ *
+ * 背景：wrangler 以配置文件为唯一事实来源，部署时会**删除**配置里没有的绑定
+ * （workers-sdk#9528：仓库里写空数组或不写，都会清掉控制台手工绑定的 KV）。
+ * 因此「后期在控制台绑定」会被下一次 CI 部署覆盖，必须让绑定进入部署配置本身。
+ *
+ * 做法：从环境变量 FIREFLY_KV_ID（或 FIREFLY_KV_NAMESPACE_ID）读取 namespace id，
+ * 把它注入到 wrangler 配置的 kv_namespaces 里；id 只存在于运行时，不进版本库。
+ *
+ * 全靠环境变量，所以「CI 里怎么让 id 生效」只取决于环境变量在哪个阶段可见：
+ *   - Workers Builds 的项目环境变量在构建阶段就可用，因此 build.command（本脚本）注入后，
+ *     随后的 `npx wrangler deploy` 直接读到带绑定的 wrangler.jsonc —— 见下方两个落盘分支。
+ *
+ * 未提供该变量时：直接返回 null，部署照常成功（KV 功能降级，见 wrangler.jsonc 注释）。
+ */
+const KV_ID_ENV_KEYS = ["FIREFLY_KV_ID", "FIREFLY_KV_NAMESPACE_ID"];
+
+function resolveKvId() {
+	for (const key of KV_ID_ENV_KEYS) {
+		const v = process.env[key];
+		if (v?.trim()) return v.trim();
+	}
+	return null;
+}
+
+/**
+ * 生成带 KV 绑定的 wrangler 配置；无 FIREFLY_KV_ID 时返回 null（沿用仓库配置原样部署）。
+ *
+ * 两种落盘方式，取决于谁在消费这份配置：
+ *   - CI（Workers Builds）：Deploy command 是固定的 `npx wrangler deploy`，它只认仓库根的
+ *     wrangler.jsonc，无法传 --config。因此**原地**把绑定写进 wrangler.jsonc——CI 是临时检出，
+ *     改动不会进版本库。构建阶段（Dashboard 的 Build command）先跑一次，部署时 wrangler
+ *     读到的就是已带绑定的配置。
+ *   - 本地：写临时文件 wrangler.deploy.jsonc（已 gitignore），用 --config 指过去，
+ *     仓库里的 wrangler.jsonc 保持干净（git status 不脏）。
+ *
+ * @returns {string | null} 要传给 `wrangler deploy --config` 的路径；null 表示沿用默认配置
+ */
+export function materializeWranglerConfig() {
+	const kvId = resolveKvId();
+	if (!kvId) {
+		log(
+			"未设置 FIREFLY_KV_ID：本次部署不含 KV 绑定（KV 功能降级）。" +
+				"要启用，请在 Cloudflare 项目环境变量里加上 FIREFLY_KV_ID=<namespace id>。",
+		);
+		return null;
+	}
+
+	const repoConfig = resolve(ROOT, "wrangler.jsonc");
+	const src = readFileSync(repoConfig, "utf8");
+
+	if (src.includes('"binding": "FIREFLY_KV"')) {
+		log("wrangler.jsonc 已含 FIREFLY_KV 绑定，跳过注入。");
+		return null;
+	}
+
+	const injected = src.replace(
+		/("build"\s*:\s*\{[^}]*\})/,
+		`$1,\n\n\t"kv_namespaces": [{ "binding": "FIREFLY_KV", "id": "${kvId}" }]`,
+	);
+	if (injected === src) {
+		throw new Error(
+			"未能在 wrangler.jsonc 中定位 build 字段，无法注入 KV 绑定；请检查该文件结构。",
+		);
+	}
+
+	// 去掉 build.command：本地部署已经显式构建过，否则 wrangler 会再跑一遍
+	// `pnpm build:workers`，白等一次完整构建。CI 里**必须保留**——那是
+	// 「控制台 Build command 还是旧值 → 没有 dist/client」时的唯一兜底（见文件头注释）；
+	// 已构建的情况下重跑会被 alreadyBuilt() 短路，代价很小。
+	const ciMode = Boolean(process.env.WORKERS_CI || process.env.CI);
+	const body = ciMode ? injected : injected.replace(/,?\s*"build"\s*:\s*\{[^}]*\}/, "");
+
+	if (ciMode) {
+		writeFileSync(repoConfig, body, "utf8");
+		log(
+			`CI：已把 FIREFLY_KV（${kvId.slice(0, 8)}…）写入 wrangler.jsonc（临时检出，不入库；保留 build.command 兜底）。`,
+		);
+		return null;
+	}
+
+	const outPath = resolve(ROOT, "wrangler.deploy.jsonc");
+	writeFileSync(outPath, body, "utf8");
+	log(`已生成临时配置 ${outPath}（FIREFLY_KV → ${kvId.slice(0, 8)}…，已移除 build.command）`);
+	return outPath;
+}
+
+/**
+ * CI 幂等短路：Workers Builds 的 Build command 若已是 `pnpm build:workers`，产物已就位；
+ * 此时 wrangler 的 build.command（见 wrangler.jsonc）会再跑一次本脚本，重复构建没有意义。
+ * 仅在 CI（WORKERS_CI/CI）且产物完整时跳过；本地始终全量构建，避免掩盖陈旧产物。
+ */
+function alreadyBuilt() {
+	if (!(process.env.WORKERS_CI || process.env.CI)) return false;
+	const client = resolve(ROOT, "dist/client");
+	return (
+		existsSync(resolve(client, "build-info.json")) &&
+		existsSync(resolve(client, "admin/index.html")) &&
+		existsSync(resolve(client, "functions"))
+	);
+}
+
 export function buildWorkers() {
+	if (alreadyBuilt()) {
+		log("检测到 CI 环境且 dist/client 产物已就位（Build command 已执行），跳过重复构建。");
+		return materializeWranglerConfig();
+	}
+
 	// 1) 生成 functions/** + Worker 路由表（gen-functions 内含 KEEP 写回，纯 Node 无依赖）
 	run("node admin-cf/scripts/gen-functions.mjs");
 
@@ -100,4 +216,7 @@ export function buildWorkers() {
 	}
 
 	log(`构建完成：${siteRoot}（静态资产 + admin/ + Worker 入口 + Pages 兼容函数）`);
+
+	// 5) KV 绑定注入（放在最后：CI 会原地改写 wrangler.jsonc，需在构建成功后进行）
+	return materializeWranglerConfig();
 }

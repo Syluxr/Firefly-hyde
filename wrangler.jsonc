@@ -3,7 +3,7 @@
 	// 设计文档：docs/plans/2026-11-19-workers-admin-variant-design.md
 	//
 	// 部署流程：pnpm deploy:workers（CF 布局构建 → dist/client + 组装 admin-cf → wrangler deploy）
-	// 一次性配置：KV namespace + secrets（见 DEPLOYMENT.md「Track C」小节），KV id 填入下方占位符处
+	// 一次性配置：KV 绑定 + secrets（见 DEPLOYMENT.md「Track C」小节）
 
 	"name": "firefly-hyde",
 	"compatibility_date": "2025-01-01",
@@ -23,11 +23,25 @@
 		// 不设 not_found_handling：未命中静态资产 → 进入 worker → entry.js serveStatic 兜底 /404 页
 		// （CF html_handling 自动把 /404 映射到 404.html）；未命中的 /api/* 由 worker 静态直出。
 		// 注：wrangler 4.147 的 assets schema 不支持 exclude/headers（实测 config-schema.json）。
-		// Pages 专用产物 functions/ 由 scripts/deploy-workers.mjs 追加进 <assets directory>/.assetsignore
+		// Pages 专用产物 functions/ 由 scripts/workers-build.mjs 追加进 <assets directory>/.assetsignore
 		// 忽略（否则 API 源码当静态文件外泄）；_headers 保留——wrangler 识别静态资产目录下的
 		// _headers 文件（实测 “Parsed N valid header rules”），缓存/安全头靠它生效。
 	},
 
-	// KV：CF 账号内创建后把 namespace id 填回（npx wrangler kv namespace create FIREFLY_KV）
-	"kv_namespaces": [{ "binding": "FIREFLY_KV", "id": "<PASTE-YOUR-KV-NAMESPACE-ID>" }]
+	// Workers Builds（Git 集成）的 CI 构建命令。`pnpm build` 是 EdgeOne 布局（产物 dist/），
+	// 不能直接用；本段声明让 CI 的 wrangler deploy 能正确构建后再部署。
+	// 本地手动部署用 `pnpm deploy:workers`（build-workers → wrangler deploy），不受此字段影响。
+	"build": {
+		"command": "pnpm build:workers"
+	}
+
+	// KV 绑定 FIREFLY_KV 不写死在本文件，两种配置方式（见 DEPLOYMENT.md §3C）：
+	//   1) 推荐：在 Cloudflare Workers Builds 的项目环境变量里设置 FIREFLY_KV_ID=<namespace id>。
+	//      构建脚本（scripts/workers-build.mjs）会把它注入到本文件的 kv_namespaces，
+	//      因此每次部署都会带上正确绑定，且 id 不进仓库。
+	//   2) 仅控制台绑定：Worker → Settings → Variables → KV Namespace Bindings 添加 FIREFLY_KV。
+	//      注意 wrangler 以配置文件为准，**下一次部署会把控制台绑定覆盖掉**（workers-sdk#9528），
+	//      所以要用这种方式就必须同时停用 CI 部署，或每次部署后重新绑定。
+	// 未绑定 KV 时部署仍成功：静态站与 /admin/ 正常，公开只读接口降级为空数据，
+	// 依赖 KV 的后台功能（登录限流、说说/友链/公告读写）返回「KV 未绑定」。
 }

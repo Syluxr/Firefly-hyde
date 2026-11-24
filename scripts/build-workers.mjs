@@ -12,6 +12,7 @@
  * 注意：不能用 `pnpm run build` 充当 CF 的 Build command——那是 EdgeOne 布局（产物在 dist/），
  * wrangler.jsonc 的 assets.directory 是 ./dist/client，部署阶段会报
  * 「The directory specified by the "assets.directory" ... does not exist」。
+ * 现已在 wrangler.jsonc 声明 build.command = pnpm build:workers，即使控制台漏改也能自愈。
  */
 
 import { buildWorkers } from "./workers-build.mjs";
