@@ -60,16 +60,30 @@
 C 轨道把后台 API 直接跑在 Cloudflare **Worker 代码**里（`admin-cf/worker/entry.js` 路由 `/api/*` 到
 `admin-cf/functions/` 处理器，静态资产经 `env.ASSETS` 提供；设计文档见
 `docs/plans/2026-11-19-workers-admin-variant-design.md`）。无 Pages 项目；可本地手动部署，也可用
-Cloudflare Workers Builds 的 Git 集成（Build command 必须是 `pnpm build:workers`，**不能**是
-`pnpm run build`——后者是 EdgeOne 布局，产物在 `dist/`，而 `wrangler.jsonc` 的
-`assets.directory` 是 `./dist/client`，部署阶段会报 `assets.directory ... does not exist`）。
+Cloudflare Workers Builds 的 Git 集成。`wrangler.jsonc` 已声明 `build.command = pnpm build:workers`，
+因此 Deploy command `npx wrangler deploy` 会自动完成正确构建；控制台的 Build command 建议同样填
+`pnpm build:workers`（若仍留着旧的 `pnpm run build`——那是 EdgeOne 布局、产物在 `dist/`，
+`assets.directory` 指向 `./dist/client`，就会报 `assets.directory ... does not exist`；
+现已由 `build.command` 兜底，但建议改掉以免重复构建）。
 
 1. **Worker**：`wrangler deploy` 会自动创建同名 worker（`wrangler.jsonc` 的 `name`，当前 `firefly-hyde`，账号 subdomain 即线上前缀，如 `firefly-hyde.mourn.workers.dev`）。
-2. **KV 命名空间 + 绑定**（id 写进 `wrangler.jsonc` 的 `kv_namespaces`）：
+2. **KV 命名空间 + 绑定**（**用环境变量注入，不在仓库里写死 id**）：
    ```
    npx wrangler kv namespace create FIREFLY_KV
-   # 把返回的 namespace id 填回 wrangler.jsonc（替换 <PASTE-YOUR-KV-NAMESPACE-ID>）
+   # 记下返回的 namespace id，然后二选一：
+   #   - CI（Workers Builds）：项目 Settings → Variables and Secrets 加 FIREFLY_KV_ID=<id>
+   #   - 本地部署：export FIREFLY_KV_ID=<id>（或写进 shell profile）
    ```
+   > 为什么不直接在控制台绑 KV：wrangler 以配置文件为唯一事实来源，部署时会**删除**
+   > 配置里没有的绑定（[workers-sdk#9528](https://github.com/cloudflare/workers-sdk/issues/9528)）。
+   > 只在控制台手工绑 `FIREFLY_KV`，下一次部署就会把它覆盖掉。
+   >
+   > 构建脚本 `scripts/workers-build.mjs` 会读取 `FIREFLY_KV_ID`，生成一份临时
+   > `wrangler.deploy.jsonc`（已 gitignore）并用 `--config` 指过去，因此 id 不进版本库、
+   > 也不会与仓库里的 `wrangler.jsonc` 冲突。
+   >
+   > 未提供该变量时部署仍会成功：静态站与 `/admin/` 页面正常，公开只读接口降级为空数据，
+   > 依赖 KV 的后台功能（登录限流、说说/友链/公告读写）返回「KV 未绑定」。
 3. **secrets**（与 B 同名同语义；Worker 级）：
    `ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`JWT_SECRET`、`CNB_TOKEN`、`CNB_USERNAME`、`CNB_REPO`、`CNB_BRANCH`、`GIT_AUTHOR_NAME`（可选）、`GIT_AUTHOR_EMAIL`（可选）、`PUBLIC_ALLOWED_ORIGIN`、`WECHAT_WORK_WEBHOOK`（可选）、`FRIEND_APPLY_WEBHOOK`（可选）、`QINIU_ACCESS_KEY` / `QINIU_SECRET_KEY`（图床启用时）
    ```
@@ -82,15 +96,18 @@ Cloudflare Workers Builds 的 Git 集成（Build command 必须是 `pnpm build:w
    npx wrangler kv key bulk FIREFLY_KV --json kv-export.json --remote
    ```
 5. **部署**：
-   - 本地/手动：`pnpm deploy:workers`（= `pnpm build:workers` + `wrangler deploy`；含 KV 占位符守卫与资产根校验）。
-   - CI（Cloudflare Workers Builds）：项目设置 → Build command 填 `pnpm build:workers`，Deploy command 保持 `npx wrangler deploy`。
-     `pnpm build:workers` 产出 `dist/client/`（静态站点 + `admin/` + `.assetsignore` + Worker 入口），与 `pnpm build:cf` 等价但自带 gen-functions/占位符清理。
-6. **本地调试**：`npx wrangler dev`（默认 8787；KV 本地模拟，wrangler 4.147 无 `--kv` 参数；secrets 放仓库根 `.dev.vars`，已 gitignore；`wrangler.jsonc` 的 KV 占位符 id 不影响本地 dev）。
+   - 本地/手动：`pnpm deploy:workers`（= `pnpm build:workers` + `wrangler deploy`；含资产根校验与 KV 注入）。
+   - CI（Cloudflare Workers Builds）：Deploy command 保持 `npx wrangler deploy`；Build command 建议填 `pnpm build:workers`。
+     `wrangler.jsonc` 已声明 `build.command = pnpm build:workers`，**即使控制台 Build command 仍是旧的
+     `pnpm build`，部署阶段也会自动补构建**，不会再报 `assets.directory ... does not exist`。
+     `pnpm build:workers` 产出 `dist/client/`（静态站点 + `admin/` + `.assetsignore` + Worker 入口），与 `pnpm build:cf` 等价但自带 gen-functions 与占位符清理。
+6. **本地调试**：`npx wrangler dev`（默认 8787；KV 本地模拟，wrangler 4.147 无 `--kv` 参数；secrets 放仓库根 `.dev.vars`，已 gitignore；`FIREFLY_KV_ID` 不影响本地 dev——本地会自动模拟绑定）。
 
 与 B 的行为差异（有意，见设计文档 §3.2）：
 - 未命中函数路由的 `/api/*`（如博客静态数据 `/api/*.json`）走静态回退、保持公开；B（Pages）上这类路径会被全局中间件的 cookie 检查拦成 401。
 - 命中函数路由的鉴权/限流行为与 B 完全一致（middleware + requireAuth + KV 登录限流）。
 - `assets.exclude` 已把 `functions/**`、`_routes.json`、`_headers` 挡在静态资产外（B 的 `functions/` 是部署约定，C 里它们是 worker 代码的源码，不能当静态文件上传）。
+  实际实现用 `<assets directory>/.assetsignore`（wrangler 4.147 的 assets schema 无 `exclude` 字段）。
 
 ## 4. 回滚（B → A）
 

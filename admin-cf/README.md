@@ -65,7 +65,8 @@ CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
 
 - **入口** `worker/entry.js`（手工维护，KEEP 集）：`/api/*` 命中路由表 → `_middleware.js` → 函数处理器；未命中 `/api/*` 与其余路径 → `env.ASSETS`（`dist/client` 静态资产，含本目录前端产物）。
 - **路由表** `worker/routes.generated.js`：由 `scripts/gen-functions.mjs` 从终态 `functions/api/**` 生成（specificity 升序；`[name]` 动态段解码、`[[...path]]` catch-all 保留未解码段数组，与现有函数代码约定一致），随函数目录同步，勿手工编辑。
-- **平台配置**（`wrangler.jsonc`）：`main` 入口 + `assets`（`dist/client`；`functions/**`、`_routes.json` 经资产目录 `.assetsignore` 排除——wrangler 4.147 的 assets schema 无 `exclude` 字段，2026-11 实测）+ `kv_namespaces: FIREFLY_KV`（id 需手工填入）；secrets 与 Pages 轨道同名（`wrangler secret put`）。
+- **平台配置**（`wrangler.jsonc`）：`main` 入口 + `assets`（`dist/client`；`functions/**`、`_routes.json` 经资产目录 `.assetsignore` 排除——wrangler 4.147 的 assets schema 无 `exclude` 字段，2026-11 实测）+ `build.command`（CI 自动构建）；secrets 与 Pages 轨道同名（`wrangler secret put`）。
+- **KV 绑定**：仓库里**不写死** namespace id。用环境变量 `FIREFLY_KV_ID=<namespace id>`（CI 放项目环境变量，本地 export），构建脚本会注入临时 `wrangler.deploy.jsonc` 并以 `--config` 部署，id 不进版本库。不要只靠控制台手工绑定——wrangler 以配置文件为准，下次部署会覆盖掉（[workers-sdk#9528](https://github.com/cloudflare/workers-sdk/issues/9528)）。未提供时部署仍成功，只是依赖 KV 的后台功能不可用（公开只读接口降级为空数据）。
 - **本地开发**：`npx wrangler dev`（默认 8787，KV 本地模拟；wrangler 4.147 无 `--kv` 参数；secrets 放仓库根 `.dev.vars`）+ `cd admin-cf && VITE_API_BASE=http://localhost:8787 pnpm dev`。
 
 ## 平台侧配置（一次性）
@@ -73,7 +74,7 @@ CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
 | 项 | 说明 |
 |---|---|
 | Pages 项目 | 如 `firefly-blog`；自定义域名绑定到该项目 |
-| KV 绑定 `FIREFLY_KV` | 新建 namespace 并绑定（`wrangler pages kv namespace create`，子命令以 --help 为准）。代码经 `context.env.FIREFLY_KV` 访问（绑定名必须为 `FIREFLY_KV`） |
+| KV 绑定 `FIREFLY_KV` | Pages 赛道（B）：在 Pages 项目设置里新建 namespace 并绑定（`wrangler pages kv namespace create`，子命令以 --help 为准）。代码经 `context.env.FIREFLY_KV` 访问（绑定名必须为 `FIREFLY_KV`）。**Workers 赛道（C）不用这里**，见上文「KV 绑定」用 `FIREFLY_KV_ID` |
 | secrets | `ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`JWT_SECRET`、`CNB_TOKEN`、`CNB_USERNAME`、`CNB_REPO`、`CNB_BRANCH`（+ 可选 `GIT_AUTHOR_NAME/EMAIL`、`PUBLIC_ALLOWED_ORIGIN`、`WECHAT_WORK_WEBHOOK`、`FRIEND_APPLY_WEBHOOK`、`QINIU_ACCESS_KEY`、`QINIU_SECRET_KEY`） |
 | CNB 写 scope | CNB_TOKEN 需有 git push（写）权限；构建记录读取需 `repo-cnb-history:r` |
 

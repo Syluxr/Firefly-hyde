@@ -36,6 +36,8 @@ pnpm-debug.log*
 
 .vercel
 .wrangler/
+# 部署时按 FIREFLY_KV_ID 生成的临时 wrangler 配置（含 KV namespace id，勿提交）
+wrangler.deploy.jsonc
 
 package-lock.json
 bun.lockb
