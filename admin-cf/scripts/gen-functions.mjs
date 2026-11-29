@@ -3,12 +3,14 @@
  *
  * 生成内容（每次重跑覆盖）：
  *   functions/api/**          —— 由 admin/edge-functions/api/** 与 admin/cloud-functions/api/** 合并
- *   functions/_shared/{cnb,cookie,frontmatter,response}.js —— 原样复制自 cloud _shared（纯函数）
+ *   functions/_shared/{cookie,frontmatter,response}.js —— 原样复制自 cloud _shared（纯函数）
  *   worker/routes.generated.js —— Worker 路由表（Track C：Workers 变体入口 entry.js 消费）
  *
  * 手工维护（KEEP 集，重跑不覆盖，由人审改）：
  *   functions/_middleware.js
- *   functions/_shared/{jwt-cf,git-cf,requireAuth-cf}.js
+ *   functions/_shared/{jwt-cf,git-cf,requireAuth-cf,cnb}.js
+ *     （cnb.js 为 CF 目标感知读通道：默认 CNB OpenAPI，GIT_REMOTE_URL 指向 GitHub 时读 GitHub API；
+ *       与写通道 git-cf.js 共享 GIT_REMOTE_URL/CNB_TOKEN，保证读写同源，故不随 admin/ 同步覆盖）
  *   functions/api/auth/login.js
  *   functions/_shared/vendor/**（由 scripts/bundle-isomorphic-git-cf.mjs 生成）
  *   worker/entry.js            —— Track C（Workers 变体）fetch 入口，路由表由生成器产出
@@ -41,6 +43,7 @@ const KEEP = new Set([
 	"functions/_shared/jwt-cf.js",
 	"functions/_shared/git-cf.js",
 	"functions/_shared/requireAuth-cf.js",
+	"functions/_shared/cnb.js",
 	"functions/_shared/memory-fs-client.js",
 	"functions/api/auth/login.js",
 	"worker/entry.js",
@@ -260,7 +263,8 @@ async function main() {
 		if (existsSync(p)) keepBackups.set(rel, await readFile(p, "utf8"));
 	}
 	await rm(resolve(FUNCS, "api"), { recursive: true, force: true });
-	for (const f of ["cnb.js", "cookie.js", "frontmatter.js", "response.js"]) {
+	// cnb.js 为 CF 手工维护的目标感知读通道（KEEP 集），不删不复写
+	for (const f of ["cookie.js", "frontmatter.js", "response.js"]) {
 		await rm(resolve(FUNCS, "_shared", f), { force: true });
 	}
 
@@ -325,8 +329,8 @@ async function main() {
 	}
 	log(`cloud 派生：${cloudFiles.length - 1} 个文件（login.js 手工维护）`);
 
-	// 4) _shared 纯模块：原样复制
-	for (const f of ["cnb.js", "cookie.js", "frontmatter.js", "response.js"]) {
+	// 4) _shared 纯模块：原样复制（cnb.js 除外——CF 手工维护的目标感知读通道，见 KEEP 集）
+	for (const f of ["cookie.js", "frontmatter.js", "response.js"]) {
 		const dst = resolve(FUNCS, "_shared", f);
 		await mkdir(dirname(dst), { recursive: true });
 		await cp(resolve(ADMIN, "cloud-functions/_shared", f), dst);
