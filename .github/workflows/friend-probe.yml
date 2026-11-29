@@ -1,0 +1,50 @@
+# 友链延迟每日探测（GitHub 轨道）—— 镜像 .cnb.yml 的 "crontab: 17 8 * * *" 任务
+#
+# 流程：定时探测 → 快照提交 main → 自动触发 deploy-cf-workers.yml（构建 + 部署，快照上线）
+# 与 .cnb.yml / src/config/friendsProbeConfig.ts 的 cron 约定一致（08:17 Asia/Shanghai）。
+#
+# 注意：git 源切到 GitHub 后，CNB 侧的同名 cron 建议停用，避免双写两套仓库。
+
+name: Friend Probe
+
+on:
+  schedule:
+    - cron: '17 0 * * *' # 00:17 UTC = 08:17 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: 安装依赖
+        run: pnpm install
+      - name: 探测友链延迟
+        run: pnpm probe-friends
+      - name: 提交并推送快照
+        run: |
+          git config user.name "firefly-bot"
+          git config user.email "firefly-bot@users.noreply.github.com"
+          git add src/data/friends-latency-snapshot.json
+          # 趋势日志由探测脚本追加，存在才提交（首轮运行前文件可能不存在）
+          if [ -f src/data/friends-latency-history.jsonl ]; then
+            git add src/data/friends-latency-history.jsonl
+          fi
+          if git diff --cached --quiet; then
+            echo "快照无变化，无需提交"
+            exit 0
+          fi
+          git commit -m "chore: refresh friend latency snapshot"
+          # push main 会触发 deploy-cf-workers.yml 构建部署（快照是静态数据文件，需构建才上线）
+          git push origin HEAD:main
+      - name: 探测摘要
+        if: always()
+        run: cat /tmp/firefly-friend-probe-summary.txt || echo "探测未产出摘要（探测未执行完成，请查看日志）"

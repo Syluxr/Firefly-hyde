@@ -78,6 +78,20 @@ CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
 | secrets | `ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`JWT_SECRET`、`CNB_TOKEN`、`CNB_USERNAME`、`CNB_REPO`、`CNB_BRANCH`（+ 可选 `GIT_AUTHOR_NAME/EMAIL`、`PUBLIC_ALLOWED_ORIGIN`、`WECHAT_WORK_WEBHOOK`、`FRIEND_APPLY_WEBHOOK`、`QINIU_ACCESS_KEY`、`QINIU_SECRET_KEY`） |
 | CNB 写 scope | CNB_TOKEN 需有 git push（写）权限；构建记录读取需 `repo-cnb-history:r` |
 
+## 用 GitHub 作 git 源（GitHub Actions 轨道，可选）
+
+默认写通道指向 CNB 仓库。若把 git 源切到 GitHub（构建部署交给 GitHub Actions，CNB 完全不参与），**零代码改动**（`functions/_shared/git-cf.js` 原生支持 `GIT_REMOTE_URL`）：
+
+1. **Cloudflare Worker 级 secrets**（`npx wrangler secret put` 或控制台 Worker → Settings）：
+   - `GIT_REMOTE_URL=https://github.com/<user>/<repo>.git`
+   - `CNB_USERNAME=<GitHub 用户名>`、`CNB_TOKEN=<GitHub PAT（Contents 读写）>`（变量名为历史命名，此时语义是 GitHub 凭据）
+2. **GitHub 仓库 CI**（本仓库已提供，Track C 部署）：
+   - `.github/workflows/deploy-cf-workers.yml`：push main → `pnpm deploy:workers`（gen-functions → CF_WORKERS=1 构建 → 组装 admin-cf → KV 注入 → wrangler deploy）→ `pnpm verify-deploy-cf`；commit 带 `[skip build]`（后台存草稿）时自动跳过构建
+   - `.github/workflows/friend-probe.yml`：每天 08:17（CST）探测友链 → 快照提交 main → 触发上面那条流水线
+   - GitHub 侧配置：Secrets `CF_API_TOKEN`（wrangler 部署凭据）；Variables `FIREFLY_KV_ID`（KV namespace id，构建时注入绑定名 `FIREFLY_KV`）、`CF_ORIGIN`（Worker 公网地址，部署后校验用）
+   - 若要 Track B（CF Pages）部署，CI 改用 `pnpm build:cf` + `pnpm deploy:cf`（需 `CF_PAGES_PROJECT`）
+3. **注意**：git 源切到 GitHub 后，`.cnb.yml` 的友链 cron 建议停用，避免两套仓库双写；EdgeOne 版（`admin/` + CNB 轨道）不受影响，可继续并行保留。
+
 ## 数据迁移（EdgeOne → CF）
 
 ```bash
