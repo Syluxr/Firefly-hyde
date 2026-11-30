@@ -9,11 +9,13 @@
 #   - 手动触发（workflow_dispatch）
 #
 # GitHub 侧需配置（Settings → Secrets and variables）：
-#   Secrets:   CF_API_TOKEN   （Cloudflare API Token，Workers + KV 权限；wrangler 自动读取）
-#   Variables: FIREFLY_KV_ID  （KV namespace id；构建脚本注入 wrangler 配置，绑定名 FIREFLY_KV，
-#                              不填则部署成功但 KV 功能降级）
+#   Secrets:   CF_API_TOKEN   （Cloudflare API Token，Workers 权限；wrangler 自动读取）
 #   Variables: CF_ORIGIN      （Worker 公网地址，部署后校验用，如 https://firefly-hyde.<账号子域>.workers.dev
 #                              或绑定到 worker 的自定义域名；不填则回退 build-info.json 内 siteUrl）
+#
+# Cloudflare 控制台侧（只需配置一次，后续部署自动保留，无需写进 GitHub Actions 或仓库）：
+#   - 环境变量（Text / Secret 均可）：wrangler.jsonc 已开启 keep_vars: true，部署不清空
+#   - KV 绑定：绑定名 FIREFLY_KV（wrangler.jsonc 已声明无 id 占位，部署自动继承控制台现有绑定）
 #
 # 构建链路（与 DEPLOYMENT.md §3C 一致）：
 #   pnpm deploy:workers（gen-functions → CF_WORKERS=1 构建 → admin-cf 组装 → KV 注入 → wrangler deploy）
@@ -68,7 +70,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-      FIREFLY_KV_ID: ${{ vars.FIREFLY_KV_ID }}
       CF_ORIGIN: ${{ vars.CF_ORIGIN }}
     steps:
       - uses: actions/checkout@v4

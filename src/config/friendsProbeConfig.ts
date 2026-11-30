@@ -1,17 +1,18 @@
 /**
  * 友链探测（延迟 / 可用性）配置。
  *
- * 定时表达式写在 .cnb.yml 的 crontab 里，两者必须保持一致：
- *   .cnb.yml → "crontab: 17 8 * * *"（Asia/Shanghai 时区）
- *   本文件   → cron: "17 8 * * *"
- * 调度器在 YAML、运行参数在 TS，只能靠约定同步，改动时请两处一起改。
+ * 定时表达式写在 .cnb.yml 的 crontab 与 .github/workflows/friend-probe.yml 里，三者必须保持一致：
+ *   .cnb.yml                           → "crontab: 17 8 * * 1,3,6"（Asia/Shanghai 时区）
+ *   .github/workflows/friend-probe.yml → "17 0 * * 1,3,6"（UTC，对应 08:17 Asia/Shanghai）
+ *   本文件                             → cron: "17 8 * * 1,3,6"
+ * 调度器在 YAML、运行参数在 TS，只能靠约定同步，改动时请一并修改。
  *
  * 探测流程与部署流程的关系：
  *   定时探测 → 提交快照到 main → 触发 push 流水线 → 构建 → 部署 EdgeOne → 状态确认
  */
 export const friendsProbeConfig = {
-	/** 定时表达式（Asia/Shanghai）：每天 08:17 探测一次 */
-	cron: "17 8 * * *",
+	/** 定时表达式（Asia/Shanghai）：每周一、三、六 08:17 探测一次（一周 3 次） */
+	cron: "17 8 * * 1,3,6",
 	/** 单个站点的探测超时（毫秒） */
 	timeoutMs: 6000,
 	/** 单站失败后的重试次数（不含首次），退避间隔为 retryBackoffMs * 2^n */
@@ -66,8 +67,8 @@ export const friendsProbeConfig = {
 	minSuccessCount: 5,
 	/** 快照中旧记录的保留天数，超期条目直接丢弃 */
 	snapshotRetentionDays: 7,
-	/** 探测结果超过该时长视为过期（页面徽章提示用） */
-	staleHours: 48,
+	/** 探测结果超过该时长视为过期（页面徽章提示用；周三→周六最大间隔 72h，留 24h 余量） */
+	staleHours: 96,
 	/** 部署完成后的状态确认：轮询线上构建指纹直到与本次构建一致 */
 	verify: {
 		/** 校验重试次数 */

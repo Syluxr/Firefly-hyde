@@ -19,7 +19,10 @@ import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import type { FriendLatencySnapshot } from "@/types/friendLatency";
-import { getFriendLatencyDisplay } from "@/utils/friend-latency";
+import {
+	FRIEND_LATENCY_STALE_HOURS,
+	getFriendLatencyDisplay,
+} from "@/utils/friend-latency";
 import {
 	formatRemediationCountdown,
 	remediationSeconds,
@@ -1145,7 +1148,7 @@ const copyAllOnClick = `navigator.clipboard.writeText('站点名称：${escapedS
 
   {/* latencyResults：构建时延迟快照注入浏览器端，供动态卡片（远程 API 友链）渲染延迟徽章
       remoteFriendUpdates：构建期抓取的远程友链 RSS 最新文章时间，供动态卡片渲染「最后更新」 */}
-  <script is:inline define:vars={{ latencyResults: latencySnapshot.results, latencyProbeLocation: latencySnapshot.probeLocation, remoteFriendUpdates, remoteFriendsApiUrl: REMOTE_FRIENDS_API_URL }}>
+  <script is:inline define:vars={{ latencyResults: latencySnapshot.results, latencyProbeLocation: latencySnapshot.probeLocation, latencyStaleHours: FRIEND_LATENCY_STALE_HOURS, remoteFriendUpdates, remoteFriendsApiUrl: REMOTE_FRIENDS_API_URL }}>
     // 友链键归一化：主机名口径，与 src/utils/friend-url.ts 保持一致
     // （改动时需同步该文件，否则查表会落空）
     var normalizeFriendUrl = function(url) {
@@ -1226,7 +1229,7 @@ const copyAllOnClick = `navigator.clipboard.writeText('站点名称：${escapedS
           var checkedDate = new Date(entry.checkedAt);
           if (!isNaN(checkedDate.getTime())) {
             checkedLabel = checkedDate.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
-            stale = Date.now() - checkedDate.getTime() > 48 * 3600 * 1000;
+            stale = Date.now() - checkedDate.getTime() > latencyStaleHours * 3600 * 1000;
           }
         }
         var value = state === 'down'

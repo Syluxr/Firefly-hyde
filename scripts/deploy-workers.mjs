@@ -46,6 +46,6 @@ log("  后台地址：https://<worker>.<account-subdomain>.workers.dev/admin/");
 log(
 	configPath
 		? "  KV 绑定：已随本次部署注入 FIREFLY_KV。"
-		: "  KV 绑定：未设置 FIREFLY_KV_ID，本次部署不含 KV 绑定（KV 功能降级）。",
+		: "  KV 绑定：使用 wrangler.jsonc 声明（FIREFLY_KV 自动继承 Cloudflare 控制台现有绑定）。",
 );
 log("  验证：CF_ORIGIN=<该地址> pnpm verify-deploy-cf");

@@ -80,30 +80,40 @@ function resolveKvId() {
  * @returns {string | null} 要传给 `wrangler deploy --config` 的路径；null 表示沿用默认配置
  */
 export function materializeWranglerConfig() {
-	const kvId = resolveKvId();
-	if (!kvId) {
-		log(
-			"未设置 FIREFLY_KV_ID：本次部署不含 KV 绑定（KV 功能降级）。" +
-				"要启用，请在 Cloudflare 项目环境变量里加上 FIREFLY_KV_ID=<namespace id>。",
-		);
-		return null;
-	}
-
 	const repoConfig = resolve(ROOT, "wrangler.jsonc");
 	const src = readFileSync(repoConfig, "utf8");
 
-	if (src.includes('"binding": "FIREFLY_KV"')) {
-		log("wrangler.jsonc 已含 FIREFLY_KV 绑定，跳过注入。");
+	const kvId = resolveKvId();
+	if (!kvId) {
+		if (src.includes('"binding": "FIREFLY_KV"')) {
+			log(
+				"wrangler.jsonc 已声明 FIREFLY_KV（未写死 id）：部署时将自动继承 Cloudflare 控制台现有 KV 绑定。",
+			);
+		} else {
+			log(
+				"未设置 FIREFLY_KV_ID 且 wrangler.jsonc 未声明 FIREFLY_KV：本次部署不含 KV 绑定（KV 功能降级）。",
+			);
+		}
 		return null;
 	}
 
-	const injected = src.replace(
-		/("build"\s*:\s*\{[^}]*\})/,
-		`$1,\n\n\t"kv_namespaces": [{ "binding": "FIREFLY_KV", "id": "${kvId}" }]`,
-	);
+	if (/"binding"\s*:\s*"FIREFLY_KV"[^}]*"id"\s*:/.test(src)) {
+		log("wrangler.jsonc 已含 FIREFLY_KV 及其 id，跳过注入。");
+		return null;
+	}
+
+	const injected = src.includes('"binding": "FIREFLY_KV"')
+		? src.replace(
+				/\{\s*"binding"\s*:\s*"FIREFLY_KV"\s*\}/,
+				`{ "binding": "FIREFLY_KV", "id": "${kvId}" }`,
+			)
+		: src.replace(
+				/("build"\s*:\s*\{[^}]*\})/,
+				`$1,\n\n\t"kv_namespaces": [{ "binding": "FIREFLY_KV", "id": "${kvId}" }]`,
+			);
 	if (injected === src) {
 		throw new Error(
-			"未能在 wrangler.jsonc 中定位 build 字段，无法注入 KV 绑定；请检查该文件结构。",
+			"未能在 wrangler.jsonc 中定位 FIREFLY_KV 或 build 字段，无法注入 KV 绑定；请检查该文件结构。",
 		);
 	}
 

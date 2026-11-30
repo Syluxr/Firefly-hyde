@@ -88,7 +88,7 @@ CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
    - **读通道自动跟随** `GIT_REMOTE_URL`：文章列表/单篇正文/资料配置/构建记录（`functions/_shared/cnb.js`，CF 目标感知，手工维护不入生成）一并切到 GitHub，读写同源；未设 `GIT_REMOTE_URL` 时默认 CNB 行为不变（EdgeOne 版不受影响）。注意：读通道仅支持 CNB / GitHub，自托管 git 只支持写、读会报「读通道不支持该 git 源」。
 2. **GitHub 仓库 CI**（本仓库已提供，Track C 部署）：
    - `.github/workflows/deploy-cf-workers.yml`：push main → `pnpm deploy:workers`（gen-functions → CF_WORKERS=1 构建 → 组装 admin-cf → KV 注入 → wrangler deploy）→ `pnpm verify-deploy-cf`；commit 带 `[skip build]`（后台存草稿）时自动跳过构建
-   - `.github/workflows/friend-probe.yml`：每天 08:17（CST）探测友链 → 快照提交 main → 触发上面那条流水线
+   - `.github/workflows/friend-probe.yml`：每周一、三、六 08:17（CST，一周 3 次）探测友链 → 快照提交 main → 触发上面那条流水线
    - GitHub 侧配置：Secrets `CF_API_TOKEN`（wrangler 部署凭据）；Variables `FIREFLY_KV_ID`（KV namespace id，构建时注入绑定名 `FIREFLY_KV`）、`CF_ORIGIN`（Worker 公网地址，部署后校验用）
    - 若要 Track B（CF Pages）部署，CI 改用 `pnpm build:cf` + `pnpm deploy:cf`（需 `CF_PAGES_PROJECT`）
 3. **注意**：git 源切到 GitHub 后，`.cnb.yml` 的友链 cron 建议停用，避免两套仓库双写；EdgeOne 版（`admin/` + CNB 轨道）不受影响，可继续并行保留。

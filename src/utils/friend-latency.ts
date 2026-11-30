@@ -36,7 +36,7 @@ export function gradeFriendLatency(milliseconds: number): FriendLatencyGrade {
 export type FriendLatencyDisplayState = FriendLatencyState | "checking";
 
 /** 探测数据超过该时长即视为过期（仅在提示文案上体现，不影响徽章取值） */
-export const FRIEND_LATENCY_STALE_HOURS = 48;
+export const FRIEND_LATENCY_STALE_HOURS: number = friendsProbeConfig.staleHours;
 
 /**
  * 历史导出名，保持与既有调用方兼容。
