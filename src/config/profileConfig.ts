@@ -1,6 +1,9 @@
 import type { ProfileConfig } from "../types/profileConfig";
+import settingsProfile from "./settings/profile.json";
+import { applySettings } from "./settings-utils";
 
-export const profileConfig: ProfileConfig = {
+// 后台「博客配置 → 个人资料」域：settings/profile.json 深合并覆盖
+const baseProfileConfig: ProfileConfig = {
 	// 头像
 	// 图片路径支持三种格式：
 	// 1. public 目录（以 "/" 开头，不优化）："/assets/images/avatar.webp"
@@ -45,3 +48,8 @@ export const profileConfig: ProfileConfig = {
 		},
 	],
 };
+
+export const profileConfig: ProfileConfig = applySettings(
+	baseProfileConfig,
+	settingsProfile as unknown as Record<string, unknown>,
+);

@@ -1,0 +1,128 @@
+{
+	"fontConfig": {
+		"enable": true,
+		"selected": [
+			"--font-chikushi-a-maru"
+		],
+		"bannerTitleFont": "--font-chikushi-a-maru",
+		"bannerSubtitleFont": "--font-inter",
+		"navbarTitleFont": "--font-chikushi-a-maru",
+		"codeFont": "--font-jetbrains-mono",
+		"subsetFonts": {
+			"--font-chikushi-a-maru": {
+				"extraChars": ""
+			}
+		},
+		"switchable": {
+			"enable": true,
+			"options": [
+				{
+					"id": "original",
+					"label": "默认字体",
+					"cssVariable": "system",
+					"description": "使用系统默认字体（微软雅黑 / 苹方等）"
+				},
+				{
+					"id": "chikushi",
+					"label": "筑紫A丸",
+					"cssVariable": "--font-chikushi-a-maru",
+					"description": "使用项目的筑紫A丸圆体字"
+				}
+			],
+			"defaultMode": "chikushi",
+			"storageKey": "firefly-font-mode"
+		}
+	},
+	"fontsList": [
+		{
+			"name": "Zen Maru Gothic",
+			"cssVariable": "--font-zen-maru-gothic",
+			"provider": "fontsource",
+			"weights": [
+				"300",
+				"400",
+				"500",
+				"600",
+				"700"
+			],
+			"styles": [
+				"normal"
+			],
+			"subsets": [
+				"latin",
+				"cyrillic"
+			],
+			"fallbacks": [
+				"sans-serif"
+			]
+		},
+		{
+			"name": "Inter",
+			"cssVariable": "--font-inter",
+			"provider": "fontsource",
+			"weights": [
+				"300",
+				"400",
+				"500",
+				"600",
+				"700"
+			],
+			"styles": [
+				"normal"
+			],
+			"subsets": [
+				"latin",
+				"cyrillic"
+			],
+			"fallbacks": [
+				"sans-serif"
+			]
+		},
+		{
+			"name": "JetBrains Mono",
+			"cssVariable": "--font-jetbrains-mono",
+			"provider": "fontsource",
+			"weights": [
+				"400",
+				"700"
+			],
+			"styles": [
+				"normal"
+			],
+			"subsets": [
+				"latin",
+				"cyrillic"
+			],
+			"fallbacks": [
+				"ui-monospace",
+				"SFMono-Regular",
+				"Menlo",
+				"Monaco",
+				"Consolas",
+				"Liberation Mono",
+				"Courier New",
+				"monospace"
+			]
+		},
+		{
+			"name": "Chikushi-A-maru",
+			"cssVariable": "--font-chikushi-a-maru",
+			"provider": "local",
+			"options": {
+				"variants": [
+					{
+						"src": [
+							"./public/assets/fonts/Chikushi-A-maru.woff2"
+						]
+					}
+				]
+			},
+			"fallbacks": [
+				"Noto Sans SC",
+				"Microsoft YaHei",
+				"PingFang SC",
+				"sans-serif"
+			]
+		}
+	]
+}

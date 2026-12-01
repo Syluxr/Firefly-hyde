@@ -1,6 +1,12 @@
 import type { BackgroundWallpaperConfig } from "@/types/backgroundWallpaper";
+import settingsWallpaper from "./settings/wallpaper.json";
+import { applySettings, deepMergeInto, isPlainObject } from "./settings-utils";
 
-export const backgroundWallpaper: BackgroundWallpaperConfig = {
+// 后台「博客配置 → 壁纸」域：settings/wallpaper.json 深合并覆盖。
+// 文档形态以 config-schema/wallpaper.ts 为准，个别键与 .ts 默认值命名不同，
+// 在 applyWallpaperSettings() 里做归一化映射（common.postInfo ↔ banner.postInfo、
+// banner.carousel ↔ common.carousel）。
+const baseBackgroundWallpaper: BackgroundWallpaperConfig = {
 	// 壁纸模式："banner" 横幅壁纸，"fullscreen" 全屏壁纸，"overlay" 全屏透明，"none" 纯色背景无壁纸
 	mode: "banner",
 	// 是否启用背景视频播放，配置后将在导航栏显示视频播放按钮
@@ -238,3 +244,40 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 		},
 	},
 };
+
+/**
+ * 应用壁纸 settings 文档（config-schema/wallpaper.ts 形态）到默认值：
+ *   1. 直接深合并（同名键：mode、switchable、playerEnable、src、common、
+ *      banner.position、overlay 各键、fullscreen.position 等）；
+ *   2. 归一化映射（文档键名 → .ts 实际消费键名）：
+ *      - common.postInfo      → banner.postInfo（文章横幅信息）
+ *      - banner.carousel      → common.carousel（轮播共享配置；文档无 transitionEffect，保留默认）
+ */
+function applyWallpaperSettings(
+	base: BackgroundWallpaperConfig,
+	doc: unknown,
+): BackgroundWallpaperConfig {
+	const merged = applySettings(base, doc);
+	if (!isPlainObject(doc)) return merged;
+	const d = doc as Record<string, unknown>;
+	const common = isPlainObject(d.common) ? (d.common as Record<string, unknown>) : undefined;
+	const banner = isPlainObject(d.banner) ? (d.banner as Record<string, unknown>) : undefined;
+	if (common?.postInfo && isPlainObject(common.postInfo)) {
+		const postInfoTarget = merged.banner?.postInfo;
+		if (isPlainObject(postInfoTarget)) {
+			deepMergeInto(postInfoTarget as unknown as Record<string, unknown>, common.postInfo);
+		}
+	}
+	if (banner?.carousel && isPlainObject(banner.carousel)) {
+		const carouselTarget = merged.common?.carousel;
+		if (isPlainObject(carouselTarget)) {
+			deepMergeInto(carouselTarget as unknown as Record<string, unknown>, banner.carousel);
+		}
+	}
+	return merged;
+}
+
+export const backgroundWallpaper: BackgroundWallpaperConfig = applyWallpaperSettings(
+	baseBackgroundWallpaper,
+	settingsWallpaper as unknown as Record<string, unknown>,
+);

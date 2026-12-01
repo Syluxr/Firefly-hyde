@@ -1,6 +1,9 @@
 import type { CommentConfig } from "../types/commentConfig";
+import settingsComment from "./settings/comment.json";
+import { applySettings } from "./settings-utils";
 
-export const commentConfig: CommentConfig = {
+// 后台「博客配置 → 评论」域：settings/comment.json 深合并覆盖
+const baseCommentConfig: CommentConfig = {
 	// 评论系统类型: none, twikoo, waline, giscus, disqus, artalk，默认为none，即不启用评论系统
 	// 迁移自模板时原作者自建的 Twikoo 已移除；部署好自己的后端后把这里改成对应类型即可
 	type: "none",
@@ -89,3 +92,8 @@ export const commentConfig: CommentConfig = {
 		shortname: "",
 	},
 };
+
+export const commentConfig: CommentConfig = applySettings(
+	baseCommentConfig,
+	settingsComment as unknown as Record<string, unknown>,
+);

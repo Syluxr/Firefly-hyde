@@ -93,6 +93,31 @@ CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
    - 若要 Track B（CF Pages）部署，CI 改用 `pnpm build:cf` + `pnpm deploy:cf`（需 `CF_PAGES_PROJECT`）
 3. **注意**：git 源切到 GitHub 后，`.cnb.yml` 的友链 cron 建议停用，避免两套仓库双写；EdgeOne 版（`admin/` + CNB 轨道）不受影响，可继续并行保留。
 
+## 构建记录数据源（`BUILDS_SOURCE`）
+
+后台「构建记录」页与仪表盘的「最近构建」由 `functions/_shared/cnb.js` 的
+`getBuildLogs()` 提供，数据源可独立于 git 源选择：
+
+| `BUILDS_SOURCE` | 读取来源 | 需要的配置 |
+|---|---|---|
+| `auto`（缺省） | 跟随 git 源：无 `GIT_REMOTE_URL` → CNB 构建日志；GitHub 源 → GitHub Actions runs | 同 git 源配置 |
+| `cf` | Cloudflare 自己的构建/部署记录 | `CF_ACCOUNT_ID` + `CF_API_TOKEN`，再加 `CF_PAGES_PROJECT`（Pages，优先）或 `CF_WORKER_NAME`（Workers） |
+| `cnb` / `edgeone` | 强制 CNB 构建日志（EdgeOne 轨道） | git 源为 CNB 时复用 `CNB_TOKEN`+`CNB_REPO`；git 源为 GitHub 时另配 `CNB_BUILDS_TOKEN`+`CNB_BUILDS_REPO` |
+| `github` | 强制 GitHub Actions runs | `GIT_REMOTE_URL` 指向 GitHub |
+
+`BUILDS_SOURCE=cf` 的行为：
+
+- 配了 `CF_PAGES_PROJECT` → `GET /accounts/{id}/pages/projects/{project}/deployments?env=production`，
+  取 `latest_stage.status`（及 `is_skipped`）映射成 `success / error / cancel / pending`，
+  按 `created_on` 至结束时间算总耗时，日志链接指向控制台 Pages 部署详情。API Token 需 `Pages Read`。
+- 只配 `CF_WORKER_NAME` → **优先**查 Workers Builds（先经 `CF_WORKER_TAG` 或 `/workers/scripts`
+  解析 `tag`，再调 `/builds/workers/{tag}/builds`，可拿到真实的 `构建中/成功/失败/已取消`、提交信息、
+  SHA、作者、耗时与构建日志链接，Token 需 `Workers Builds Read` + `Workers Scripts Read`）；
+  未接入 Workers Builds、无记录或无权限时**自动回退**到 `/workers/scripts/{script}/deployments`
+  部署列表（仅 `Workers Scripts Read` 即可，状态恒为 `success`、耗时 0）。
+- 两者都配时优先 Pages；都没配时用 `GIT_REMOTE_URL` 的仓库名猜 Pages 项目名，
+  猜不到则报错并提示补 `CF_PAGES_PROJECT` / `CF_WORKER_NAME`。
+
 ## 数据迁移（EdgeOne → CF）
 
 ```bash

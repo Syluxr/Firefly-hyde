@@ -47,6 +47,22 @@ export function resolveSiteLang(
 	return normalizeSiteLang(readSiteLangEnv()) ?? defaultLang;
 }
 
+/**
+ * 后台 settings 文档的 lang 字段覆盖：
+ * docLang 为合法语言代码时生效（经 normalizeSiteLang 规整）；
+ * 非法/缺失时回退到 resolveSiteLang(defaultLang)（环境变量仍优先于默认值）。
+ */
+export function resolveSiteLangFromDoc(
+	docLang: unknown,
+	defaultLang: SiteConfig["lang"],
+): SiteConfig["lang"] {
+	if (typeof docLang === "string" && docLang) {
+		const normalized = normalizeSiteLang(docLang);
+		if (normalized) return normalized;
+	}
+	return resolveSiteLang(defaultLang);
+}
+
 // 由语言代码生成 OpenGraph og:locale（language_TERRITORY 格式）。
 // 站点语言已是下划线形式（zh_CN/zh_TW/en/ja/ko/ru），仅需为无地区的语言补全区号。
 export function getOgLocale(lang: string): string {

@@ -2,11 +2,18 @@
 import { Icon } from "astro-icon/components";
 import animalsImage from "@/assets/images/footer-animals.webp";
 // import animalsImage from "@/assets/images/animals.webp";
-import { profileConfig, siteConfig } from "@/config";
+import { footerConfig, profileConfig, siteConfig } from "@/config";
+import customFooterHtmlRaw from "@/config/FooterConfig.html?raw";
 import { url } from "@/utils/url-utils";
 
 import pkg from "../../../package.json";
 import "@/styles/footer.css";
+
+const customFooterHtml =
+	footerConfig.enable &&
+	customFooterHtmlRaw.replace(/<!--[\s\S]*?-->/g, "").trim().length > 0
+		? customFooterHtmlRaw.trim()
+		: "";
 
 const currentYear = new Date().getFullYear();
 const startAt = new Date(`${siteConfig.siteStartDate}T00:00:00+08:00`);
@@ -236,6 +243,10 @@ const techStack = [
 				<span class="site-footer__powered-star" aria-hidden="true">✦</span>
 				<span class="site-footer__powered-dots" aria-hidden="true">• • •</span>
 			</div>
+
+			{customFooterHtml && (
+				<div class="site-footer__custom" set:html={customFooterHtml} />
+			)}
 		</div>
 	</footer>
 </div>

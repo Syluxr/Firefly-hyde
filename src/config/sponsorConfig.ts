@@ -1,6 +1,9 @@
 import type { SponsorConfig } from "../types/sponsorConfig";
+import settingsSponsor from "./settings/sponsor.json";
+import { applySettings } from "./settings-utils";
 
-export const sponsorConfig: SponsorConfig = {
+// 后台「博客配置 → 赞助」域：settings/sponsor.json 深合并覆盖
+const baseSponsorConfig: SponsorConfig = {
 	// 页面标题，如果留空则使用 i18n 中的翻译
 	title: "",
 
@@ -46,3 +49,8 @@ export const sponsorConfig: SponsorConfig = {
 	// TODO: 填入你自己的打赏者记录
 	sponsors: [],
 };
+
+export const sponsorConfig: SponsorConfig = applySettings(
+	baseSponsorConfig,
+	settingsSponsor as unknown as Record<string, unknown>,
+);

@@ -1,4 +1,5 @@
-// 构建记录 API 封装：读 CNB main 分支 push 事件的流水线记录
+// 构建记录 API 封装：读仓库主分支的 CI 构建记录
+// 数据源在服务端选择（CNB 构建日志 / GitHub Actions / Cloudflare 构建记录）
 import { apiClient } from "./client";
 
 export interface BuildItem {

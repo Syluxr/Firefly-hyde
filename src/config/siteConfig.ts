@@ -1,10 +1,18 @@
 import type { SiteConfig } from "@/types/siteConfig";
 import { resolvePageToggles } from "../utils/page-toggle-utils";
-import { resolveSiteLang } from "../utils/site-config-utils";
+import { resolveSiteLangFromDoc } from "../utils/site-config-utils";
+import settingsSite from "./settings/site.json";
+import {
+	applySettings,
+	deepMergeInto,
+	isPlainObject,
+} from "./settings-utils";
 
 // 定义站点语言
 // 语言代码，例如：'zh_CN', 'zh_TW', 'en', 'ja', 'ru', 'ko'。
-const SITE_LANG = resolveSiteLang("zh_CN");
+// 后台「博客配置 → 站点」域的 lang 字段可覆盖（settings/site.json）
+const siteDoc = settingsSite as unknown as Record<string, unknown>;
+const SITE_LANG = resolveSiteLangFromDoc(siteDoc.lang, "zh_CN");
 
 // 页面开关配置 - 控制特定页面的访问权限，设为false会返回404并自动隐藏对应的导航栏菜单项
 const pages = resolvePageToggles({
@@ -52,7 +60,10 @@ const pages = resolvePageToggles({
 	sponsor: true,
 });
 
-export const siteConfig: SiteConfig = {
+// 后台「博客配置 → 站点」域：settings/site.json 为归一化文档（config-schema/site.ts 形态），
+// 由 applySiteSettings() 映射到本默认值后导出。文档中无对应博客消费的键（aiSummary、
+// anime.tmdb 等）被忽略；文档未出现的键保持 .ts 默认值。
+const baseSiteConfig: SiteConfig = {
 	// 站点标题
 	// TODO: 改成你的站点名称
 	title: "My Blog",
@@ -418,6 +429,65 @@ export const siteConfig: SiteConfig = {
 		contentMode: "full",
 	},
 
-	// 站点语言，在本配置文件顶部SITE_LANG定义
+	// 站点语言，可被 settings/site.json 的 lang 覆盖（见文件顶部 SITE_LANG 解析）
 	lang: SITE_LANG,
 };
+
+/**
+ * 应用 settings/site.json（归一化文档）到站点默认值：
+ *   1. 同名键直接深合并（title/subtitle/site_url/description/keywords/themeColor/
+ *      pageWidth/card/favicon/navbar/pages/postListLayout/pagination/
+ *      categoryBar/tagStyle/foldArticle/bangumi/imageOptimization 等）；
+ *   2. 键名归一化映射（文档键 → .ts 实际消费键）：
+ *      - rehypeCallouts          → post.rehypeCallouts
+ *      - showLastModified        → post.showLastModified
+ *      - outdatedThreshold       → post.outdatedThreshold
+ *      - sharePoster             → post.sharePoster
+ *      - generateOgImages        → post.generateOgImages
+ *      - anime.bilibili.uid      → bilibili.uid
+ *      - navbar.stickyNavbar     → navbar.navbarMode（false→static）
+ */
+function applySiteSettings(base: SiteConfig, doc: unknown): SiteConfig {
+	const merged = applySettings(base, doc);
+	if (!isPlainObject(doc)) return merged;
+	const d = doc as Record<string, unknown>;
+
+	// post 子键映射
+	const post = merged.post as unknown as Record<string, unknown>;
+	if (isPlainObject(d.rehypeCallouts) && isPlainObject(post.rehypeCallouts)) {
+		deepMergeInto(post.rehypeCallouts as Record<string, unknown>, d.rehypeCallouts);
+	}
+	if (typeof d.showLastModified === "boolean") post.showLastModified = d.showLastModified;
+	if (typeof d.outdatedThreshold === "number") post.outdatedThreshold = d.outdatedThreshold;
+	if (typeof d.sharePoster === "boolean") post.sharePoster = d.sharePoster;
+	if (typeof d.generateOgImages === "boolean") post.generateOgImages = d.generateOgImages;
+
+	// anime.bilibili.uid → bilibili.uid
+	const anime = isPlainObject(d.anime) ? (d.anime as Record<string, unknown>) : undefined;
+	const bili = anime?.bilibili;
+	if (bili && isPlainObject(bili) && typeof bili.uid === "string") {
+		(merged.bilibili as unknown as Record<string, unknown>).uid = bili.uid;
+	}
+
+	// navbar.stickyNavbar（后台开关）→ navbarMode（.ts 实际消费键）
+	const navbarDoc = isPlainObject(d.navbar) ? (d.navbar as Record<string, unknown>) : undefined;
+	if (navbarDoc && isPlainObject(merged.navbar)) {
+		const nav = merged.navbar as unknown as Record<string, unknown>;
+		if (navbarDoc.stickyNavbar === false) nav.navbarMode = "static";
+		else if (typeof navbarDoc.navbarMode === "string") nav.navbarMode = navbarDoc.navbarMode;
+	}
+
+	// pages：文档里只管理部分开关，其余（booknav/bilibili/vndb/mal/places…）保持 .ts 默认
+	// （深合并已把 doc.pages 合进 merged.pages，此处无需再处理；仅防御非布尔值）
+	if (isPlainObject(d.pages) && isPlainObject(merged.pages)) {
+		for (const [k, v] of Object.entries(d.pages)) {
+			if (typeof v !== "boolean") delete (merged.pages as Record<string, unknown>)[k];
+		}
+	}
+	return merged;
+}
+
+export const siteConfig: SiteConfig = applySiteSettings(
+	baseSiteConfig,
+	settingsSite as unknown as Record<string, unknown>,
+);

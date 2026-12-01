@@ -1,9 +1,13 @@
 import type { SidebarLayoutConfig } from "../types/sidebarConfig";
+import settingsSidebar from "./settings/sidebar.json";
+import { applySettings } from "./settings-utils";
 
 /**
  * 侧边栏布局配置
+ * 后台「博客配置 → 侧边栏」域：settings/sidebar.json 深合并覆盖
+ * （组件级 configId "ad1"/"ad2" 指向 settings/ad.json 的广告位配置）
  */
-export const sidebarLayoutConfig: SidebarLayoutConfig = {
+const baseSidebarLayoutConfig: SidebarLayoutConfig = {
 	// 是否启用侧边栏功能
 	enable: true,
 
@@ -419,3 +423,8 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 		},
 	],
 };
+
+export const sidebarLayoutConfig: SidebarLayoutConfig = applySettings(
+	baseSidebarLayoutConfig,
+	settingsSidebar as unknown as Record<string, unknown>,
+);

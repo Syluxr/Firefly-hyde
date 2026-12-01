@@ -535,6 +535,22 @@
 .site-footer__powered-star { margin: 0 0.12rem; color: #0780ed; font-size: 1.2em; }
 .site-footer__powered-dots { color: #6baaf4; font-weight: 700; letter-spacing: 0.16em; }
 
+/* 自定义页脚（settings/footer.json enable=true 时注入 src/config/FooterConfig.html） */
+.site-footer__custom {
+	margin-top: 0.7rem;
+	padding-top: 0.7rem;
+	border-top: 1px dashed rgb(53 132 228 / 0.28);
+	color: #7994ba;
+	font-size: 0.72rem;
+	line-height: 1.7;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+.site-footer__custom a { color: var(--footer-blue); font-weight: 560; }
+.site-footer__custom img { max-width: 100%; height: auto; margin: 0.2rem auto; }
+.site-footer__custom p { margin: 0.18rem 0; }
+
 .site-footer__nav-link:focus-visible,
 .site-footer__records a:focus-visible,
 .site-footer__meta a:focus-visible,

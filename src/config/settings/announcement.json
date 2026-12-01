@@ -1,0 +1,11 @@
+{
+	"title": "📢 欢迎来访者",
+	"content": "👋🏻 欢迎来到我的博客！这里记录学习与生活中的所思所得，希望你能在这里找到有价值的内容。",
+	"closable": true,
+	"link": {
+		"enable": true,
+		"text": "了解更多",
+		"url": "/about/",
+		"external": false
+	}
+}

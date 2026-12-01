@@ -1,0 +1,223 @@
+{
+	"enable": true,
+	"position": "both",
+	"tabletSidebar": "left",
+	"hideSidebarOnPostPage": false,
+	"noSidebarContentWidth": 0.6,
+	"leftComponents": [
+		{
+			"type": "profile",
+			"enable": true,
+			"position": "top",
+			"showOnPostPage": true
+		},
+		{
+			"type": "announcement",
+			"enable": true,
+			"position": "top",
+			"showOnPostPage": true
+		},
+		{
+			"type": "music",
+			"enable": true,
+			"position": "top",
+			"showOnPostPage": true
+		},
+		{
+			"type": "categories",
+			"enable": true,
+			"position": "sticky",
+			"showOnPostPage": true,
+			"specificConfig": {
+				"collapseThreshold": 5
+			}
+		},
+		{
+			"type": "tags",
+			"enable": true,
+			"position": "sticky",
+			"showOnPostPage": true,
+			"specificConfig": {
+				"collapseThreshold": 10
+			}
+		},
+		{
+			"type": "quoteOfTheDay",
+			"enable": true,
+			"position": "sticky",
+			"showOnPostPage": false
+		},
+		{
+			"type": "umamiStats",
+			"enable": true,
+			"position": "sticky",
+			"showOnPostPage": false
+		},
+		{
+			"type": "relationship",
+			"enable": true,
+			"position": "sticky",
+			"showOnPostPage": false
+		}
+	],
+	"rightComponents": [
+		{
+			"type": "timeGreeting",
+			"enable": true,
+			"position": "top",
+			"showOnPostPage": false
+		},
+		{
+			"type": "dynamic",
+			"enable": true,
+			"position": "top",
+			"showOnPostPage": true,
+			"specificConfig": {
+				"dynamic": {
+					"limit": 2
+				}
+			}
+		},
+		{
+			"type": "weather",
+			"enable": true,
+			"position": "top",
+			"showOnPostPage": false
+		},
+		{
+			"type": "stats",
+			"enable": true,
+			"position": "top",
+			"showOnPostPage": false
+		},
+		{
+			"type": "siteInfo",
+			"enable": true,
+			"position": "top",
+			"showOnPostPage": false,
+			"specificConfig": {
+				"siteInfo": {
+					"unknownBuildPlatform": "EdgeOne"
+				}
+			}
+		},
+		{
+			"type": "calendar",
+			"enable": true,
+			"showTitle": false,
+			"position": "sticky",
+			"showOnPostPage": false,
+			"specificConfig": {
+				"calendar": {
+					"showHeatmap": true
+				}
+			}
+		},
+		{
+			"type": "sidebarToc",
+			"enable": true,
+			"position": "sticky",
+			"showOnPostPage": true,
+			"hideOnNonPostPage": true
+		},
+		{
+			"type": "advertisement",
+			"enable": false,
+			"showTitle": false,
+			"position": "sticky",
+			"showOnPostPage": true,
+			"configId": "ad1"
+		},
+		{
+			"type": "advertisement",
+			"enable": false,
+			"position": "sticky",
+			"showOnPostPage": true,
+			"configId": "ad2"
+		},
+		{
+			"type": "schedule",
+			"enable": true,
+			"position": "sticky",
+			"showOnPostPage": false
+		}
+	],
+	"mobileBottomComponents": [
+		{
+			"type": "profile",
+			"enable": true,
+			"showOnPostPage": true
+		},
+		{
+			"type": "announcement",
+			"enable": true,
+			"showOnPostPage": true
+		},
+		{
+			"type": "categories",
+			"enable": true,
+			"showOnPostPage": true,
+			"specificConfig": {
+				"collapseThreshold": 5
+			}
+		},
+		{
+			"type": "tags",
+			"enable": true,
+			"showOnPostPage": true,
+			"specificConfig": {
+				"collapseThreshold": 10
+			}
+		},
+		{
+			"type": "dynamic",
+			"enable": true,
+			"showOnPostPage": true,
+			"specificConfig": {
+				"dynamic": {
+					"limit": 2
+				}
+			}
+		},
+		{
+			"type": "stats",
+			"enable": true,
+			"showOnPostPage": true
+		},
+		{
+			"type": "siteInfo",
+			"enable": true,
+			"showOnPostPage": true,
+			"specificConfig": {
+				"siteInfo": {
+					"unknownBuildPlatform": "EdgeOne"
+				}
+			}
+		},
+		{
+			"type": "music",
+			"enable": true,
+			"showOnPostPage": true
+		},
+		{
+			"type": "schedule",
+			"enable": true,
+			"showOnPostPage": false
+		},
+		{
+			"type": "relationship",
+			"enable": true,
+			"showOnPostPage": true
+		},
+		{
+			"type": "quoteOfTheDay",
+			"enable": true,
+			"showOnPostPage": true
+		},
+		{
+			"type": "weather",
+			"enable": true,
+			"showOnPostPage": true
+		}
+	]
+}

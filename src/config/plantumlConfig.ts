@@ -1,15 +1,18 @@
 import type { PlantUMLConfig } from "../types/plantumlConfig";
+import settingsPlantuml from "./settings/plantuml.json";
+import { applySettings } from "./settings-utils";
 
 /**
  * PlantUML 图表渲染配置
  *
  * 用于控制 markdown 文章中 `plantuml` 代码块到 PlantUML 服务器 SVG 图片的
  * 构建时编码与客户端渲染行为。支持明暗双主题与自建 PlantUML 服务器。
+ * 后台「博客配置 → PlantUML」域：settings/plantuml.json 深合并覆盖。
  *
  * @see https://plantuml.com/zh/theme
  * @see https://plantuml.com/zh/server
  */
-export const plantumlConfig: PlantUMLConfig = {
+const basePlantumlConfig: PlantUMLConfig = {
 	/**
 	 * 是否启用 PlantUML 渲染能力。
 	 * 关闭时 `plantuml` 代码块退化为普通代码高亮，由 Expressive Code 处理。
@@ -35,3 +38,8 @@ export const plantumlConfig: PlantUMLConfig = {
 	 */
 	darkTheme: "cyborg",
 };
+
+export const plantumlConfig: PlantUMLConfig = applySettings(
+	basePlantumlConfig,
+	settingsPlantuml as unknown as Record<string, unknown>,
+);

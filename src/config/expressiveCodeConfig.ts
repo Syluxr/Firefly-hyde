@@ -1,12 +1,15 @@
 import type { ExpressiveCodeConfig } from "../types/expressiveCodeConfig";
+import settingsExpressiveCode from "./settings/expressive-code.json";
+import { applySettings } from "./settings-utils";
 
 /**
  * expressive-code配置
  * @see https://expressive-code.com/
  * 修改本配置后需要重启Astro开发服务器才能生效
+ * 后台「博客配置 → 代码高亮」域：settings/expressive-code.json 深合并覆盖
  */
 
-export const expressiveCodeConfig: ExpressiveCodeConfig = {
+const baseExpressiveCodeConfig: ExpressiveCodeConfig = {
 	// 暗色主题（用于暗色模式）
 	darkTheme: "one-dark-pro",
 
@@ -44,3 +47,8 @@ export const expressiveCodeConfig: ExpressiveCodeConfig = {
 		excludedLangs: [],
 	},
 };
+
+export const expressiveCodeConfig: ExpressiveCodeConfig = applySettings(
+	baseExpressiveCodeConfig,
+	settingsExpressiveCode as unknown as Record<string, unknown>,
+);

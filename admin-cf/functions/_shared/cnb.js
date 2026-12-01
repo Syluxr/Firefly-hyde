@@ -8,7 +8,18 @@
  *       需 CNB_TOKEN（CNB 访问令牌）+ CNB_REPO（"org/repo"）+ CNB_BRANCH（默认 main）。
  *   - GIT_REMOTE_URL 指向 github.com：读改走 GitHub API。
  *       CNB_TOKEN 此时 = GitHub PAT（与写通道同一个令牌）；CNB_REPO 无需配置。
- *       构建记录读 GitHub Actions runs（/builds 页）。
+ *
+ * 构建记录的数据源可单独指定（BUILDS_SOURCE），与读通道目标解耦：
+ *   - "auto"（缺省）：跟随 git 源 —— 无 GIT_REMOTE_URL 走 CNB 构建日志，GitHub 源走
+ *       GitHub Actions runs（与历史行为一致）。
+ *   - "cf"：读 Cloudflare 自己的构建/部署记录（需 CF_API_TOKEN + CF_ACCOUNT_ID）。
+ *       配了 CF_PAGES_PROJECT → Pages 部署列表（含构建阶段状态）；
+ *       否则配 CF_WORKER_NAME → 优先读 Workers Builds（Git 集成构建记录，含真实构建状态与提交信息），
+ *       无构建记录或无权限时自动回退 Workers 部署列表。
+ *   - "cnb" / "edgeone"：强制读 CNB 构建日志（EdgeOne 轨道）。git 源本身为 CNB 时复用 CNB_TOKEN/CNB_REPO；
+ *       git 源为 GitHub 时请配 CNB_BUILDS_TOKEN + CNB_BUILDS_REPO（避免与 GitHub PAT 冲突）。
+ *   - "github"：强制读 GitHub Actions runs（需 CNB_TOKEN = GitHub PAT + GIT_REMOTE_URL）。
+ * 四种来源都映射成 /builds 前端期望的同一组字段。
  *
  * 说明：自托管 git（GIT_REMOTE_URL 非 GitHub）读通道暂不支持（写支持、读不支持），
  *      命中时给出明确错误。
@@ -16,6 +27,7 @@
 
 const CNB_API_BASE = "https://api.cnb.cool";
 const GITHUB_API_BASE = "https://api.github.com";
+const CF_API_BASE = "https://api.cloudflare.com/client/v4";
 
 export class CnbError extends Error {
 	constructor(status, message) {
@@ -317,6 +329,253 @@ async function githubGetBuildLogs(target, opts = {}) {
 	return { data: builds, total: builds.length };
 }
 
+// ---------- Cloudflare 实现（BUILDS_SOURCE=cf 时启用） ----------
+
+/**
+ * 解析构建记录数据源。取值不区分大小写，未知值回退 auto（保持向后兼容）。
+ * 返回 "auto" | "cf" | "cnb" | "github"。
+ */
+function resolveBuildsSource(env) {
+	const raw = String(env.BUILDS_SOURCE || "")
+		.trim()
+		.toLowerCase();
+	if (raw === "cf" || raw === "cloudflare") return "cf";
+	if (raw === "cnb" || raw === "edgeone") return "cnb";
+	if (raw === "github") return "github";
+	return "auto";
+}
+
+// 读 CF 失败响应里的 errors[0].message，避免把鉴权/权限/参数错全混成一句
+async function readCfErrorDetail(res) {
+	let msg = "";
+	try {
+		const text = await res.text();
+		if (text) {
+			try {
+				const parsed = JSON.parse(text);
+				const first = parsed?.errors?.[0];
+				if (first?.message) msg = String(first.message);
+			} catch {
+				msg = text.slice(0, 160).replace(/\s+/g, " ").trim();
+			}
+		}
+	} catch {
+		// 忽略响应体读取失败
+	}
+	return msg ? `${res.status}，${msg}` : String(res.status);
+}
+
+function cfHeaders(token) {
+	return {
+		Authorization: `Bearer ${token}`,
+		Accept: "application/json",
+	};
+}
+
+// Pages 部署阶段状态 → 前端状态词（pending/success/error/cancel）
+function mapCfPagesStatus(status, isSkipped) {
+	if (isSkipped) return "cancel";
+	const s = String(status || "").toLowerCase();
+	if (s === "success") return "success";
+	if (s === "failure") return "error";
+	if (s === "canceled" || s === "cancelled" || s === "skipped") return "cancel";
+	return "pending"; // idle / active / 未知 → 视为进行中
+}
+
+// Workers Builds 状态 + outcome → 前端状态词（pending/success/error/cancel）
+function mapCfWorkerBuildStatus(status, outcome) {
+	const st = String(status || "").toLowerCase();
+	if (st && st !== "stopped") return "pending"; // queued / initializing / running
+	const out = String(outcome || "").toLowerCase();
+	if (out === "success") return "success";
+	if (out === "skipped" || out === "cancelled" || out === "canceled") return "cancel";
+	if (out === "fail" || out === "terminated") return "error";
+	return st === "stopped" ? "error" : "pending";
+}
+
+// CF 构建记录配置：缺项时给出可直接照做的错误信息
+function resolveCfBuildsConfig(env) {
+	const token = (env.CF_API_TOKEN || "").trim();
+	const accountId = (env.CF_ACCOUNT_ID || "").trim();
+	const project = (env.CF_PAGES_PROJECT || "").trim();
+	const worker = (env.CF_WORKER_NAME || "").trim();
+	const workerTag = (env.CF_WORKER_TAG || "").trim();
+	if (!token || !accountId) {
+		throw new CnbError(
+			500,
+			"BUILDS_SOURCE=cf 需要服务器配置 CF_API_TOKEN 与 CF_ACCOUNT_ID（建议再加 CF_PAGES_PROJECT 或 CF_WORKER_NAME 指定项目）",
+		);
+	}
+	if (!project && !worker) {
+		// 两者都没配时，仍可尝试：项目名缺省取 GIT 仓库名（Pages 项目名通常与仓库同名）
+		const remote = (env.GIT_REMOTE_URL || "").trim();
+		const m = /[/:]([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(remote);
+		const guessed = m ? m[1] : "";
+		if (!guessed) {
+			throw new CnbError(
+				500,
+				"BUILDS_SOURCE=cf 需要配置 CF_PAGES_PROJECT（Pages 项目名）或 CF_WORKER_NAME（Worker 名）",
+			);
+		}
+		return { token, accountId, project: guessed, worker: "", workerTag };
+	}
+	return { token, accountId, project, worker, workerTag };
+}
+
+// Pages 部署列表 → /builds 字段
+async function cfGetPagesBuilds(cfg, opts) {
+	const perPage = Math.min(Math.max(opts.pageSize ?? 20, 1), 100);
+	const params = new URLSearchParams();
+	params.set("per_page", String(perPage));
+	params.set("page", "1");
+	// 只取生产环境部署：后台保存文章触发的就是生产构建
+	params.set("env", "production");
+	const url = `${CF_API_BASE}/accounts/${encodeURIComponent(
+		cfg.accountId,
+	)}/pages/projects/${encodeURIComponent(cfg.project)}/deployments?${params.toString()}`;
+	const res = await fetchWithTimeout(url, { headers: cfHeaders(cfg.token) });
+	if (!res.ok) {
+		const detail = await readCfErrorDetail(res);
+		throw new CnbError(res.status, `读取 Cloudflare Pages 构建记录失败（${detail}）`);
+	}
+	const body = await res.json();
+	if (body?.success === false) {
+		const msg = body?.errors?.[0]?.message || "Cloudflare API 返回失败";
+		throw new CnbError(502, `读取 Cloudflare Pages 构建记录失败（${msg}）`);
+	}
+	const list = Array.isArray(body?.result) ? body.result : [];
+	const builds = list.slice(0, perPage).map((d) => {
+		const meta = d?.deployment_trigger?.metadata ?? {};
+		const stage = d?.latest_stage ?? {};
+		const status = mapCfPagesStatus(stage.status, d?.is_skipped);
+		// 总耗时用部署创建时间 created_on 起算（latest_stage.started_on 仅为最后阶段耗时）
+		const start = Date.parse(d?.created_on || stage.started_on || "");
+		const end =
+			status === "pending"
+				? Date.now()
+				: Date.parse(stage.ended_on || d?.modified_on || "");
+		const duration =
+			Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : 0;
+		const triggerType = d?.deployment_trigger?.type || "";
+		const userName =
+			triggerType === "ad_hoc"
+				? "Wrangler / Direct"
+				: triggerType === "deploy_hook"
+					? "Deploy Hook"
+					: d?.source?.config?.owner || "";
+		return {
+			sn: d?.short_id || d?.id || "",
+			status,
+			commitTitle: String(meta.commit_message || "").split("\n")[0] || d?.id || "",
+			createTime: d?.created_on || "",
+			duration,
+			sha: meta.commit_hash || "",
+			targetRef: meta.branch || d?.environment || "",
+			buildLogUrl: `https://dash.cloudflare.com/${encodeURIComponent(cfg.accountId)}/pages/view/${encodeURIComponent(cfg.project)}/${encodeURIComponent(d?.id ?? "")}`,
+			userName,
+		};
+	});
+	return { data: builds, total: builds.length };
+}
+
+// 尝试读取 Workers Builds（Git 集成构建记录，需 Workers Builds: Read 权限）。
+// 成功且有记录时返回 { data, total }；未接入 Workers Builds、无记录或 403/404 时返回 null 以便回退部署列表。
+async function cfTryGetWorkerGitBuilds(cfg, opts) {
+	let tag = cfg.workerTag;
+	if (!tag) {
+		const listUrl = `${CF_API_BASE}/accounts/${encodeURIComponent(cfg.accountId)}/workers/scripts`;
+		const listRes = await fetchWithTimeout(listUrl, { headers: cfHeaders(cfg.token) });
+		if (!listRes.ok) return null;
+		const listBody = await listRes.json().catch(() => null);
+		const matched = Array.isArray(listBody?.result)
+			? listBody.result.find((s) => s?.id === cfg.worker)
+			: null;
+		tag = matched?.tag || "";
+		if (!tag) return null;
+	}
+	const perPage = Math.min(Math.max(opts.pageSize ?? 20, 1), 100);
+	const url = `${CF_API_BASE}/accounts/${encodeURIComponent(
+		cfg.accountId,
+	)}/builds/workers/${encodeURIComponent(tag)}/builds?per_page=${perPage}`;
+	const res = await fetchWithTimeout(url, { headers: cfHeaders(cfg.token) });
+	if (!res.ok) return null;
+	const body = await res.json().catch(() => null);
+	const list = Array.isArray(body?.result) ? body.result : [];
+	if (list.length === 0) return null;
+	const builds = list.slice(0, perPage).map((b) => {
+		const meta = b?.build_trigger_metadata ?? {};
+		const status = mapCfWorkerBuildStatus(b?.status, b?.build_outcome);
+		const start = Date.parse(b?.running_on || b?.initializing_on || b?.created_on || "");
+		const end =
+			status === "pending"
+				? Date.now()
+				: Date.parse(b?.stopped_on || b?.modified_on || "");
+		const duration =
+			Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : 0;
+		return {
+			sn: String(b?.build_uuid || ""),
+			status,
+			commitTitle:
+				String(meta.commit_message || "").split("\n")[0] ||
+				b?.trigger?.trigger_name ||
+				"Workers Build",
+			createTime: b?.created_on || "",
+			duration,
+			sha: meta.commit_hash || "",
+			targetRef: meta.branch || "",
+			buildLogUrl: `https://dash.cloudflare.com/${encodeURIComponent(cfg.accountId)}/workers/services/view/${encodeURIComponent(cfg.worker)}/production/builds/${encodeURIComponent(b?.build_uuid || "")}`,
+			userName: meta.author || "",
+		};
+	});
+	return { data: builds, total: builds.length };
+}
+
+// Workers 构建/部署记录：优先 Workers Builds（真实构建态），无记录或无权限时回退 Workers Deployments
+async function cfGetWorkerBuilds(cfg, opts) {
+	const gitBuilds = await cfTryGetWorkerGitBuilds(cfg, opts).catch(() => null);
+	if (gitBuilds) return gitBuilds;
+
+	const perPage = Math.min(Math.max(opts.pageSize ?? 20, 1), 100);
+	const url = `${CF_API_BASE}/accounts/${encodeURIComponent(
+		cfg.accountId,
+	)}/workers/scripts/${encodeURIComponent(cfg.worker)}/deployments`;
+	const res = await fetchWithTimeout(url, { headers: cfHeaders(cfg.token) });
+	if (!res.ok) {
+		const detail = await readCfErrorDetail(res);
+		throw new CnbError(res.status, `读取 Cloudflare Workers 部署记录失败（${detail}）`);
+	}
+	const body = await res.json();
+	if (body?.success === false) {
+		const msg = body?.errors?.[0]?.message || "Cloudflare API 返回失败";
+		throw new CnbError(502, `读取 Cloudflare Workers 部署记录失败（${msg}）`);
+	}
+	const list = Array.isArray(body?.result?.deployments) ? body.result.deployments : [];
+	const builds = list.slice(0, perPage).map((d) => {
+		const ann = d?.annotations ?? {};
+		const message = String(ann["workers/message"] || "").trim();
+		const versionId = Array.isArray(d?.versions) ? d.versions[0]?.version_id : "";
+		return {
+			sn: String(d?.id || ""),
+			// Workers 部署记录只保留成功的部署，无 pending/error 态
+			status: "success",
+			commitTitle: message.split("\n")[0] || d?.source || "wrangler deploy",
+			createTime: d?.created_on || "",
+			duration: 0,
+			sha: String(versionId || "").slice(0, 7),
+			targetRef: d?.strategy || "",
+			buildLogUrl: `https://dash.cloudflare.com/${encodeURIComponent(cfg.accountId)}/workers/services/view/${encodeURIComponent(cfg.worker)}/production/deployments`,
+			userName: String(d?.author_email || ann["workers/triggered_by"] || d?.source || "").trim(),
+		};
+	});
+	return { data: builds, total: builds.length };
+}
+
+async function cfGetBuildLogs(env, opts = {}) {
+	const cfg = resolveCfBuildsConfig(env);
+	// Pages 项目优先（能反映构建阶段状态）；否则用 Worker 构建/部署记录
+	return cfg.project ? cfGetPagesBuilds(cfg, opts) : cfGetWorkerBuilds(cfg, opts);
+}
+
 // ---------- 对外统一入口（按目标分发） ----------
 
 function dispatch(target, githubFn, cnbFn) {
@@ -365,10 +624,47 @@ export async function listMarkdownFiles(env, dir) {
 }
 
 /**
- * 读取构建记录列表。CNB 走 build/logs；GitHub 走 Actions runs 并映射为前端字段。
+ * 读取构建记录列表。数据源由 BUILDS_SOURCE 决定（auto 时跟随 git 源）：
+ *   - cf  → Cloudflare Pages 部署 / Workers 部署（映射为前端字段）
+ *   - cnb → CNB build/logs（EdgeOne 轨道）
+ *   - 其他 → GitHub Actions runs（映射为前端字段）
  * 返回 { data: [...], total }。
  */
 export async function getBuildLogs(env, opts = {}) {
+	const source = resolveBuildsSource(env);
+	if (source === "cf") {
+		return cfGetBuildLogs(env, opts);
+	}
+	if (source === "cnb") {
+		const remote = (env.GIT_REMOTE_URL || "").trim();
+		const branch = (env.CNB_BUILDS_BRANCH || env.CNB_BRANCH || "").trim() || "main";
+		if (!remote) {
+			// git 源本来就是 CNB：CNB_BUILDS_* 可选覆盖，默认复用 CNB_TOKEN / CNB_REPO
+			const token = (env.CNB_BUILDS_TOKEN || env.CNB_TOKEN || "").trim();
+			const repo = (env.CNB_BUILDS_REPO || env.CNB_REPO || "").trim();
+			if (!token || !repo) {
+				throw new CnbError(500, "服务器缺少 CNB_TOKEN / CNB_REPO 配置");
+			}
+			return cnbGetBuildLogs({ kind: "cnb", token, repo, branch }, opts);
+		}
+		// git 源为 GitHub（或其他远程）时，CNB_TOKEN 存的是 GitHub PAT，不能直接发给 CNB OpenAPI；
+		// 强制要求通过 CNB_BUILDS_TOKEN + CNB_BUILDS_REPO 单独提供 CNB 构建只读凭据。
+		const token = (env.CNB_BUILDS_TOKEN || "").trim();
+		const repo = (env.CNB_BUILDS_REPO || "").trim();
+		if (!token || !repo) {
+			throw new CnbError(
+				500,
+				"当前 git 源为远程 Git（CNB_TOKEN 用作 Git PAT），BUILDS_SOURCE=cnb/edgeone 需单独配置 CNB_BUILDS_TOKEN（含 repo-cnb-history:r）与 CNB_BUILDS_REPO",
+			);
+		}
+		return cnbGetBuildLogs({ kind: "cnb", token, repo, branch }, opts);
+	}
 	const target = resolveTarget(env);
+	if (source === "github" && target.kind === "cnb") {
+		throw new CnbError(
+			500,
+			"BUILDS_SOURCE=github 需要 GIT_REMOTE_URL 指向 GitHub 仓库（CNB_TOKEN 用作 GitHub PAT）",
+		);
+	}
 	return dispatch(target, (t) => githubGetBuildLogs(t, opts), (t) => cnbGetBuildLogs(t, opts));
 }

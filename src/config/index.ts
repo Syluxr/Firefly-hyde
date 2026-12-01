@@ -55,6 +55,8 @@ export type {
 	FontDefinition,
 	FontSelectionConfig,
 } from "../types/fontConfig"; // 字体类型定义
+export type { AdSettings } from "./adConfig"; // 广告位配置类型
+export { adSettings, getAdByConfigId } from "./adConfig"; // 广告位配置
 export { analyticsConfig } from "./analyticsConfig"; // 统计分析配置
 export { announcementConfig } from "./announcementConfig"; // 公告配置
 // 样式配置
@@ -68,6 +70,8 @@ export { dynamicConfig } from "./dynamicConfig"; // 动态页面配置
 export { sakuraConfig } from "./effectsConfig"; // 动画特效配置（樱花等）
 export { expressiveCodeConfig } from "./expressiveCodeConfig"; // 代码高亮配置
 export { fontConfig, fontsList } from "./fontConfig"; // 字体配置
+export type { FooterConfig } from "./footerConfig"; // 页脚自定义 HTML 配置类型
+export { footerConfig } from "./footerConfig"; // 页脚自定义 HTML 配置
 export {
 	friendsPageConfig,
 	friendsProjects,

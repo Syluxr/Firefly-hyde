@@ -1,6 +1,9 @@
 import type { LicenseConfig } from "../types/licenseConfig";
+import settingsLicense from "./settings/license.json";
+import { applySettings } from "./settings-utils";
 
-export const licenseConfig: LicenseConfig = {
+// 后台「博客配置 → 许可证」域：settings/license.json 深合并覆盖
+const baseLicenseConfig: LicenseConfig = {
 	// 是否启用文章顶部许可证信息显示
 	enable: true,
 
@@ -22,3 +25,8 @@ export const licenseConfig: LicenseConfig = {
 	//   → fa7-regular:copyright
 	icon: "",
 };
+
+export const licenseConfig: LicenseConfig = applySettings(
+	baseLicenseConfig,
+	settingsLicense as unknown as Record<string, unknown>,
+);

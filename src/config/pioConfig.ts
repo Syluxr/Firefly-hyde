@@ -1,7 +1,9 @@
 import type { Live2DWidgetConfig, SpineModelConfig } from "../types/pioConfig";
+import settingsPio from "./settings/pio.json";
+import { applySettings, docSection } from "./settings-utils";
 
-// Spine 看板娘配置
-export const spineModelConfig: SpineModelConfig = {
+// 后台「博客配置 → 看板娘」域：settings/pio.json = { spine, live2d }，分别深合并到下方默认值
+const baseSpineModelConfig: SpineModelConfig = {
 	// Spine 看板娘开关
 	enable: false,
 
@@ -83,7 +85,7 @@ export const spineModelConfig: SpineModelConfig = {
 };
 
 // Live2D 看板娘配置 (使用 l2d-widget 库，文档：https://l2d-widget.hacxy.cn)
-export const live2dWidgetConfig: Live2DWidgetConfig = {
+const baseLive2dWidgetConfig: Live2DWidgetConfig = {
 	// Live2D 看板娘开关
 	enable: false,
 	// 模型配置，支持单个模型或数组（多模型切换）
@@ -183,3 +185,13 @@ export const live2dWidgetConfig: Live2DWidgetConfig = {
 		mobileBreakpoint: 768,
 	},
 };
+
+export const spineModelConfig: SpineModelConfig = applySettings(
+	baseSpineModelConfig,
+	docSection(settingsPio as unknown as Record<string, unknown>, "spine"),
+);
+
+export const live2dWidgetConfig: Live2DWidgetConfig = applySettings(
+	baseLive2dWidgetConfig,
+	docSection(settingsPio as unknown as Record<string, unknown>, "live2d"),
+);

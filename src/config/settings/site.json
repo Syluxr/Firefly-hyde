@@ -1,0 +1,171 @@
+{
+	"title": "My Blog",
+	"subtitle": "这里填站点副标题",
+	"site_url": "https://your-domain.com",
+	"description": "这里填站点描述，会用于 SEO 和社交分享卡片。",
+	"keywords": [
+		"个人博客",
+		"Astro",
+		"技术博客",
+		"静态博客",
+		"生活记录"
+	],
+	"lang": "zh_CN",
+	"timezone": "Asia/Shanghai",
+	"siteStartDate": "2026-04-27",
+	"themeColor": {
+		"hue": 270,
+		"fixed": false,
+		"defaultMode": "system"
+	},
+	"pageWidth": 105,
+	"card": {
+		"border": false,
+		"followTheme": true
+	},
+	"navbar": {
+		"logo": {
+			"type": "image",
+			"value": "assets/images/logo.webp",
+			"alt": "🍀"
+		},
+		"title": "My Blog",
+		"widthFull": true,
+		"menuAlign": "center",
+		"followTheme": false,
+		"navbarMode": "dynamic"
+	},
+	"favicon": [
+		{
+			"src": "/favicon/favicon.ico"
+		}
+	],
+	"pages": {
+		"friends": true,
+		"guestbook": true,
+		"dynamic": true,
+		"projects": true,
+		"gallery": true,
+		"booknav": true,
+		"bilibili": true,
+		"bangumi": true,
+		"vndb": true,
+		"mal": true,
+		"devices": true,
+		"timeline": true,
+		"skills": true,
+		"anime": true,
+		"music": true,
+		"places": true,
+		"sponsor": true
+	},
+	"postListLayout": {
+		"defaultMode": "grid",
+		"mobileDefaultMode": "grid",
+		"allowSwitch": true,
+		"allowCoverSwitch": true,
+		"showCover": true,
+		"coverPosition": "right",
+		"descriptionLines": 2,
+		"showStatsIcons": true,
+		"tagsPosition": "bottom",
+		"tagsBottomStyle": "chip",
+		"meta": {
+			"showPublished": true,
+			"showCategory": true,
+			"showTags": true,
+			"tagCount": 3,
+			"showWords": false,
+			"showReadingTime": false
+		},
+		"stats": {
+			"showPublished": true,
+			"showWords": true,
+			"showReadingTime": true
+		},
+		"grid": {
+			"masonry": false,
+			"columnWidth": 320,
+			"coverFullWidth": false
+		}
+	},
+	"pagination": {
+		"postsPerPage": 12
+	},
+	"categoryBar": true,
+	"tagStyle": "pill",
+	"foldArticle": true,
+	"showLastModified": true,
+	"outdatedThreshold": 30,
+	"sharePoster": false,
+	"generateOgImages": true,
+	"rehypeCallouts": {
+		"theme": "vitepress",
+		"enablePythonMarkdownAdmonitions": false
+	},
+	"anime": {
+		"bilibili": {
+			"uid": ""
+		}
+	},
+	"diary": {
+		"defaultAvatar": ""
+	},
+	"analytics": {
+		"googleAnalyticsId": "",
+		"microsoftClarityId": "",
+		"umamiAnalytics": {
+			"websiteId": "",
+			"scriptUrl": "",
+			"replaysScriptUrl": "",
+			"shareId": "",
+			"shareApiBase": "",
+			"historicalStats": {
+				"visitors": 0,
+				"pageviews": 0
+			},
+			"showPageViews": false,
+			"showSiteStats": true,
+			"trackOutboundLinks": true,
+			"collectWebVitals": false,
+			"replays": {
+				"enabled": false,
+				"sampleRate": 0.15,
+				"maskLevel": "moderate",
+				"maxDuration": 300000,
+				"blockSelector": ""
+			}
+		},
+		"la51Analytics": {
+			"Id": "",
+			"sdkUrl": "",
+			"ck": "",
+			"autoTrack": false,
+			"hashMode": false,
+			"screenRecord": true
+		}
+	},
+	"bangumi": {
+		"userId": "",
+		"mode": "dynamic",
+		"apiUrl": "https://bgmapi.anibt.net",
+		"subjectBaseUrl": "https://bgm.tv/subject/",
+		"categoryOrder": [
+			"anime",
+			"book",
+			"music",
+			"game"
+		],
+		"nsfw": "hide"
+	},
+	"imageOptimization": {
+		"formats": "webp",
+		"quality": 85,
+		"noReferrerDomains": [
+			"*.hdslb.com",
+			"*.bilibili.com",
+			"*.myanimelist.net",
+			"*.vndb.org"
+		]
+	}
+}

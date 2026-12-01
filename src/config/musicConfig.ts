@@ -1,6 +1,8 @@
 import type { MusicPlayerConfig, MusicVisualizerConfig } from "../types/musicConfig";
+import settingsMusic from "./settings/music.json";
+import { applySettings } from "./settings-utils";
 
-// 音乐可视化配置
+// 音乐可视化配置（不进后台配置域，保持 .ts 维护）
 export const musicVisualizerConfig: MusicVisualizerConfig = {
 	// 振幅倍数
 	amplitude: 1.5,
@@ -19,8 +21,8 @@ export const musicVisualizerConfig: MusicVisualizerConfig = {
 	},
 };
 
-// 音乐播放器配置
-export const musicPlayerConfig: MusicPlayerConfig = {
+// 音乐播放器配置（后台「博客配置 → 音乐播放器」域：settings/music.json 深合并覆盖）
+const baseMusicPlayerConfig: MusicPlayerConfig = {
 	// 是否在导航栏显示音乐播放器入口
 	showInNavbar: true,
 
@@ -84,3 +86,8 @@ export const musicPlayerConfig: MusicPlayerConfig = {
 		playlist: [],
 	},
 };
+
+export const musicPlayerConfig: MusicPlayerConfig = applySettings(
+	baseMusicPlayerConfig,
+	settingsMusic as unknown as Record<string, unknown>,
+);

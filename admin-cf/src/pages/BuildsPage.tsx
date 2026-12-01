@@ -1,4 +1,5 @@
-// 构建记录页：展示 CNB main 分支 push 事件的流水线记录，支持轮询刷新
+// 构建记录页：展示仓库主分支的 CI 构建记录，支持轮询刷新
+// 数据源由服务端决定（CNB / GitHub Actions / Cloudflare 构建记录，见 BUILDS_SOURCE）
 // 文章保存 push 后，可在此查看「构建中/成功/失败」状态
 import { IconRefresh } from "@douyinfe/semi-icons";
 import {
@@ -209,8 +210,8 @@ export function BuildsPage() {
 				</div>
 
 				<Text type="tertiary" style={{ display: "block" }}>
-					仓库主分支的 CI 构建记录（CNB / GitHub Actions）。有构建进行中时自动每 10
-					秒刷新一次。
+					仓库主分支的 CI 构建记录（数据源由服务端配置：CNB / GitHub Actions /
+					Cloudflare）。有构建进行中时自动每 10 秒刷新一次。
 				</Text>
 			</div>
 

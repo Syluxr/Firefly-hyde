@@ -22,11 +22,13 @@
  * 构建时脚本会自动扫描页面字符并生成轻量 woff2 子集。
  */
 import type { FontDefinition, FontSelectionConfig } from "@/types/fontConfig";
+import settingsFont from "./settings/font.json";
+import { applySettings, docSection } from "./settings-utils";
 
 // ─── Astro Font API 字体定义 ───────────────────────────────
 // 适用于 Astro Font API 的字体配置，支持自动下载、缓存和优化加载
 // 本地开发调试的情况下，修改后需要每次重启开发服务器才能生效
-export const fontsList: FontDefinition[] = [
+const baseFontsList: FontDefinition[] = [
 	{
 		name: "Zen Maru Gothic",
 		cssVariable: "--font-zen-maru-gothic",
@@ -84,7 +86,7 @@ export const fontsList: FontDefinition[] = [
 ];
 
 // ─── 字体选择与区域覆盖 ─────────────────────────────────────
-export const fontConfig: FontSelectionConfig = {
+const baseFontConfig: FontSelectionConfig = {
 	// 是否启用自定义字体功能
 	enable: true,
 	// 当前选择的字体 CSS 变量名（对应上方 fonts 中的 cssVariable）
@@ -140,3 +142,16 @@ export const fontConfig: FontSelectionConfig = {
 		storageKey: "firefly-font-mode",
 	},
 };
+
+// 后台「博客配置 → 字体」域：settings/font.json = { fontConfig, fontsList }
+const fontDoc = settingsFont as unknown as Record<string, unknown>;
+const fontsListDoc: unknown = fontDoc.fontsList;
+
+export const fontConfig: FontSelectionConfig = applySettings(
+	baseFontConfig,
+	docSection(fontDoc, "fontConfig"),
+);
+
+export const fontsList: FontDefinition[] = Array.isArray(fontsListDoc)
+	? (fontsListDoc as FontDefinition[])
+	: baseFontsList;

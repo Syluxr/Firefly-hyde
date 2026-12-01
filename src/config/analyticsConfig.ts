@@ -1,6 +1,10 @@
 import type { AnalyticsConfig } from "../types/analyticsConfig";
+import settingsSite from "./settings/site.json";
+import { applySettings, docSection } from "./settings-utils";
 
-export const analyticsConfig: AnalyticsConfig = {
+// 后台「博客配置 → 站点」域内的 analytics 子文档（settings/site.json.analytics）
+// 深合并到本默认值：Umami / 51.la / GA / Clarity 各开关与 ID
+const baseAnalyticsConfig: AnalyticsConfig = {
 	// Google Analytics ID
 	googleAnalyticsId: "",
 	// Microsoft Clarity ID
@@ -63,3 +67,8 @@ export const analyticsConfig: AnalyticsConfig = {
 		screenRecord: true,
 	},
 };
+
+export const analyticsConfig: AnalyticsConfig = applySettings(
+	baseAnalyticsConfig,
+	docSection(settingsSite as unknown as Record<string, unknown>, "analytics"),
+);

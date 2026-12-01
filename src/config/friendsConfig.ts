@@ -1,9 +1,10 @@
 import type { FriendLink, FriendsPageConfig } from "../types/friendsConfig";
+import settingsFriendsPage from "./settings/friends-page.json";
+import { applySettings } from "./settings-utils";
 
-// 可以在src/content/spec/friends.mdx中编写友链页面下方的自定义内容
-
-// 友链页面配置
-export const friendsPageConfig: FriendsPageConfig = {
+// 后台「博客配置 → 友链页面」域：settings/friends-page.json 深合并覆盖页面级配置
+// （友链条目数据本身走 KV，见后台「资料数据 → 友链」）
+const baseFriendsPageConfig: FriendsPageConfig = {
 	// 页面标题，如果留空则使用 i18n 中的翻译
 	title: "友链墙",
 
@@ -53,6 +54,11 @@ export const friendsPageConfig: FriendsPageConfig = {
 		},
 	],
 };
+
+export const friendsPageConfig: FriendsPageConfig = applySettings(
+	baseFriendsPageConfig,
+	settingsFriendsPage as unknown as Record<string, unknown>,
+);
 
 // 友链配置
 //

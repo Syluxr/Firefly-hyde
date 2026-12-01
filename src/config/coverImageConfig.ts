@@ -1,7 +1,9 @@
 import type { CoverImageConfig } from "../types/coverImageConfig";
+import settingsCover from "./settings/cover.json";
+import { applySettings } from "./settings-utils";
 
 /**
- * 文章封面图配置
+ * 文章封面图配置（后台「博客配置 → 封面图」域：settings/cover.json 深合并覆盖）
  *
  * enableInPost - 是否在文章详情页显示封面图
  * enableInPostOverlay - 是否使用标题和元数据叠加在封面上的布局
@@ -17,7 +19,7 @@ import type { CoverImageConfig } from "../types/coverImageConfig";
  * image: "api"
  * ---
  */
-export const coverImageConfig: CoverImageConfig = {
+const baseCoverImageConfig: CoverImageConfig = {
 	// 是否在文章详情页显示封面图
 	enableInPost: true,
 
@@ -34,3 +36,8 @@ export const coverImageConfig: CoverImageConfig = {
 		apis: [],
 	},
 };
+
+export const coverImageConfig: CoverImageConfig = applySettings(
+	baseCoverImageConfig,
+	settingsCover as unknown as Record<string, unknown>,
+);

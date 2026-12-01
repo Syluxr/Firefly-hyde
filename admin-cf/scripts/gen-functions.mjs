@@ -10,7 +10,8 @@
  *   functions/_middleware.js
  *   functions/_shared/{jwt-cf,git-cf,requireAuth-cf,cnb}.js
  *     （cnb.js 为 CF 目标感知读通道：默认 CNB OpenAPI，GIT_REMOTE_URL 指向 GitHub 时读 GitHub API；
- *       与写通道 git-cf.js 共享 GIT_REMOTE_URL/CNB_TOKEN，保证读写同源，故不随 admin/ 同步覆盖）
+ *       与写通道 git-cf.js 共享 GIT_REMOTE_URL/CNB_TOKEN，保证读写同源，故不随 admin/ 同步覆盖。
+ *       构建记录数据源另由 BUILDS_SOURCE 选择（auto/cf/cnb/github），cf 走 Cloudflare REST API）
  *   functions/api/auth/login.js
  *   functions/_shared/vendor/**（由 scripts/bundle-isomorphic-git-cf.mjs 生成）
  *   worker/entry.js            —— Track C（Workers 变体）fetch 入口，路由表由生成器产出

@@ -1,6 +1,9 @@
 import type { DynamicConfig } from "@/types/dynamicConfig";
+import settingsDynamic from "./settings/dynamic.json";
+import { applySettings } from "./settings-utils";
 
-export const dynamicConfig: DynamicConfig = {
+// 后台「博客配置 → 动态页」域：settings/dynamic.json 深合并覆盖
+const baseDynamicConfig: DynamicConfig = {
 	// 页面标题，如果留空则使用 i18n 中的翻译
 	title: "",
 
@@ -38,3 +41,8 @@ export const dynamicConfig: DynamicConfig = {
 		parent: "",
 	},
 };
+
+export const dynamicConfig: DynamicConfig = applySettings(
+	baseDynamicConfig,
+	settingsDynamic as unknown as Record<string, unknown>,
+);

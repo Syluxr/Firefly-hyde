@@ -1,8 +1,10 @@
 import type { SakuraConfig } from "../types/effectsConfig";
+import settingsEffects from "./settings/effects.json";
+import { applySettings } from "./settings-utils";
 
-// 特效配置 - 集中管理所有动画特效
+// 特效配置 - 集中管理所有动画特效（后台「博客配置 → 樱花特效」域：settings/effects.json 深合并覆盖）
 
-export const sakuraConfig: SakuraConfig = {
+const baseSakuraConfig: SakuraConfig = {
 	// 是否启用樱花特效
 	enable: false,
 
@@ -53,3 +55,8 @@ export const sakuraConfig: SakuraConfig = {
 	// 层级，确保樱花在合适的层级显示
 	zIndex: 100,
 };
+
+export const sakuraConfig: SakuraConfig = applySettings(
+	baseSakuraConfig,
+	settingsEffects as unknown as Record<string, unknown>,
+);

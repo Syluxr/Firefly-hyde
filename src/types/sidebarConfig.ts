@@ -26,6 +26,8 @@ export type WidgetComponentConfig = {
 	position: "top" | "sticky"; // 组件位置：top=固定在顶部，sticky=粘性定位（可滚动）
 	showOnPostPage?: boolean; // 是否在文章详情页显示
 	hideOnNonPostPage?: boolean; // 是否在非文章详情页隐藏
+	/** 广告组件专用：引用 settings/ad.json 的广告位（"ad1" / "ad2"）；命中时优先于 specificConfig.ad 内联配置 */
+	configId?: string;
 	specificConfig?: WidgetSpecificConfig;
 	customProps?: Record<string, unknown>; // 自定义属性，用于扩展组件功能
 };
@@ -36,6 +38,8 @@ export type MobileBottomComponentConfig = {
 	showTitle?: boolean; // 是否显示该组件标题，默认true
 	showOnPostPage?: boolean; // 是否在文章详情页显示
 	hideOnNonPostPage?: boolean; // 是否在非文章详情页隐藏
+	/** 广告组件专用：引用 settings/ad.json 的广告位（"ad1" / "ad2"）；命中时优先于 specificConfig.ad 内联配置 */
+	configId?: string;
 	specificConfig?: WidgetSpecificConfig;
 	customProps?: Record<string, unknown>; // 自定义属性，用于扩展组件功能
 };

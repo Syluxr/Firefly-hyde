@@ -7,8 +7,13 @@
 // 2. 从 Gist URL 末尾取得 ID，填入下面的 gistId
 // 3. 按需填入你的作者信息、后台密码哈希与 GitHub Token
 // 不填写 gistId 时，外部说说功能自动失效，页面只显示本地 content/moments 里的动态。
+//
+// 后台「博客配置 → 站点」域的 diary.defaultAvatar 字段覆盖默认头像。
 
-export const externalMomentsConfig = {
+import settingsSite from "./settings/site.json";
+import { docSection } from "./settings-utils";
+
+const baseExternalMomentsConfig = {
 	// 是否启用外部说说数据源
 	enable: false,
 
@@ -33,3 +38,10 @@ export const externalMomentsConfig = {
 	// EdgeOne 部署时在环境变量中设置 GITHUB_TOKEN=你的token
 	githubToken: process.env.GITHUB_TOKEN || "",
 };
+
+export const externalMomentsConfig = (() => {
+	const cfg = { ...baseExternalMomentsConfig };
+	const diary = docSection(settingsSite as unknown as Record<string, unknown>, "diary");
+	if (typeof diary.defaultAvatar === "string") cfg.defaultAvatar = diary.defaultAvatar;
+	return cfg;
+})();

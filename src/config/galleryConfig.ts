@@ -1,7 +1,10 @@
 import type { GalleryConfig } from "@/types/galleryConfig";
+import settingsGallery from "./settings/gallery.json";
+import { applySettings } from "./settings-utils";
 
-// 相册配置
-export const galleryConfig: GalleryConfig = {
+// 相册配置（后台「博客配置 → 相册」域：settings/gallery.json 深合并覆盖；
+// albums 增删/改 id 影响相册路由生成，请确保 public/gallery/<id>/ 目录存在对应图片）
+const baseGalleryConfig: GalleryConfig = {
 	// 相册列表（当前为空，页面会显示空状态）
 	albums: [
 		// 添加相册的步骤：
@@ -26,3 +29,8 @@ export const galleryConfig: GalleryConfig = {
 	// 值越小列数越多，值越大列数越少
 	columnWidth: 240,
 };
+
+export const galleryConfig: GalleryConfig = applySettings(
+	baseGalleryConfig,
+	settingsGallery as unknown as Record<string, unknown>,
+);

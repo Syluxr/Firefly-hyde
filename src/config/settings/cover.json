@@ -1,0 +1,9 @@
+{
+	"enableInPost": true,
+	"enableInPostOverlay": false,
+	"showLoading": false,
+	"randomCoverImage": {
+		"enable": true,
+		"apis": []
+	}
+}

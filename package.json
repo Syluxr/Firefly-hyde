@@ -21,6 +21,7 @@
     "lint": "biome check --write ./src ./scripts",
     "preinstall": "npx only-allow pnpm",
     "lqips": "npx tsx scripts/generate-lqips.ts",
+    "settings:snapshot": "npx tsx scripts/generate-settings-json.ts",
     "fill-descriptions": "npx tsx scripts/fill-descriptions/index.ts",
     "github-cards": "npx tsx scripts/generate-github-card-data.ts",
     "probe-friends": "npx tsx scripts/probe-friends.ts",
