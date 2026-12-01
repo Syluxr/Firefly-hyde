@@ -1,13 +1,18 @@
-// 可复用的七牛云直传组件：包装 Semi Upload（customRequest 接管上传行为）
-// 实际上传逻辑见 @/utils/qiniuUpload（与 Markdown 编辑器共用）
+// 可复用的图片直传组件：包装 Semi Upload（customRequest 接管上传行为）
+// 实际上传逻辑见 @/utils/qiniuUpload.uploadImage（按图床 provider 分发，与 Markdown 编辑器共用）
 import { IconUpload } from "@douyinfe/semi-icons";
 import { Button, Spin, Toast, Upload } from "@douyinfe/semi-ui";
 import type { customRequestArgs } from "@douyinfe/semi-ui/lib/es/upload";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { useCallback, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
+import {
+	cloneElement,
+	isValidElement,
+	useCallback,
+	useState,
+} from "react";
 import { imageHostingApi } from "@/api/imageHosting";
-import { uploadFileToQiniu } from "@/utils/qiniuUpload";
+import { uploadImage } from "@/utils/qiniuUpload";
 
 interface QiniuUploadProps {
 	/** 每张图直传成功后的回调（url = 后端权威拼接的最终访问地址） */
@@ -18,7 +23,7 @@ interface QiniuUploadProps {
 	draggable?: boolean;
 	/** 是否显示 Upload 内置文件列表（进度/状态），嵌入输入框场景可关掉 */
 	showUploadList?: boolean;
-	/** 外部禁用（与「图床未启用」的内部禁用叠加） */
+	/** 外部禁用（与「未启用」的内部禁用叠加） */
 	disabled?: boolean;
 }
 
@@ -29,7 +34,7 @@ export function QiniuUpload({
 	showUploadList = true,
 	disabled = false,
 }: QiniuUploadProps) {
-	// 与配置 Tab 共享同一份 React Query 缓存：拿 enabled / maxSizeMB 做前置校验
+	// 与配置 Tab 共享同一份 React Query 缓存：拿 provider / enabled / maxSizeMB 做前置校验
 	const { data: config } = useQuery({
 		queryKey: ["image-hosting-config"],
 		queryFn: () => imageHostingApi.getConfig(),
@@ -49,7 +54,7 @@ export function QiniuUpload({
 		}: customRequestArgs) => {
 			setUploadingCount((n) => n + 1);
 			(async () => {
-				const result = await uploadFileToQiniu(fileInstance, {
+				const result = await uploadImage(fileInstance, {
 					config,
 					onProgress: (percent) => {
 						// Semi onProgress 要 total/loaded；用 100 作 total 驱动进度条
@@ -60,7 +65,7 @@ export function QiniuUpload({
 				onUploaded(result.url, result.key);
 			})()
 				.catch(() => {
-					// uploadFileToQiniu 已 Toast；这里只更新 Semi 状态
+					// uploadImage 已 Toast；这里只更新 Semi 状态
 					onError({ status: 0 });
 				})
 				.finally(() => {
@@ -70,9 +75,36 @@ export function QiniuUpload({
 		[onUploaded, config],
 	);
 
+	const provider = config?.provider ?? "qiniu";
 	const notEnabled = config?.enabled !== true;
 	const maxSizeMB = config?.maxSizeMB ?? 10;
 	const triggerDisabled = disabled || notEnabled || uploading;
+
+	// 未启用时把触发按钮同步置灰（否则自定义 children 按钮外观正常但点击无反应）
+	let trigger: ReactNode = children;
+	if (trigger == null && !draggable) {
+		trigger = (
+			<Button
+				icon={<IconUpload />}
+				disabled={triggerDisabled}
+				loading={uploading}
+			>
+				上传图片
+			</Button>
+		);
+	} else if (isValidElement(trigger) && typeof trigger.type !== "string") {
+		trigger = cloneElement(trigger as ReactElement<{ disabled?: boolean }>, {
+			disabled: triggerDisabled,
+		});
+	}
+
+	const subText = notEnabled
+		? "图片上传未启用：请先在「图床配置」中填写并启用"
+		: provider === "repo"
+			? `图片将提交进仓库（构建后约 3–5 分钟可用），单张不超过 ${maxSizeMB}MB`
+			: provider === "custom"
+				? `上传到外部图床，单张不超过 ${maxSizeMB}MB`
+				: `支持 image/*，单张不超过 ${maxSizeMB}MB`;
 
 	return (
 		// Semi Spin 包裹：上传中（含转码/签发/直传）显示遮罩
@@ -90,22 +122,9 @@ export function QiniuUpload({
 				draggable={draggable}
 				disabled={triggerDisabled}
 				dragMainText="点击上传图片或拖拽图片到这里"
-				dragSubText={
-					notEnabled
-						? "图床未启用：请先在「图床配置」中填写并启用"
-						: `支持 image/*，单张不超过 ${maxSizeMB}MB`
-				}
+				dragSubText={subText}
 			>
-				{children ??
-					(!draggable && (
-						<Button
-							icon={<IconUpload />}
-							disabled={triggerDisabled}
-							loading={uploading}
-						>
-							上传图片
-						</Button>
-					))}
+				{trigger}
 			</Upload>
 		</Spin>
 	);

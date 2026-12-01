@@ -100,7 +100,7 @@ KV namespace 绑定到 `<your-edgeone-project>` 项目，**绑定的变量名必
 | `/pages` | 页面内容 | about / guestbook 等特殊页面 MDX 编辑 |
 | `/builds` | 构建记录 | CNB 构建状态轮询 |
 | `/site-config/*` | 博客配置 | 站点 / 布局 / 功能 / 内容 / 外观 / 开发者 等配置域 |
-| `/settings` | 系统设置 | 图床（七牛）等系统级配置 |
+| `/settings` | 系统设置 | 图片上传（七牛 / 仓库静态图 / 外部图床）等系统级配置 |
 
 ## 数据通道
 

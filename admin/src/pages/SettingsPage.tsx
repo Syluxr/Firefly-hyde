@@ -30,9 +30,12 @@ import { useCallback, useEffect, useState } from "react";
 import { PhotoView } from "react-photo-view";
 import {
 	CONVERT_FORMAT_OPTIONS,
+	CUSTOM_AUTH_MODE_OPTIONS,
 	type ImageHostingConfig,
 	type ImageListResult,
+	type ImageProvider,
 	imageHostingApi,
+	PROVIDER_OPTIONS,
 	REGION_OPTIONS,
 } from "@/api/imageHosting";
 import { type SiteFlags, flagsApi } from "@/api/flags";
@@ -49,6 +52,8 @@ function ImageHostingTab() {
 	const [httpWarning, setHttpWarning] = useState(false);
 	// 「上传时转换格式」开关的实时值:控制格式下拉框显隐
 	const [convertOn, setConvertOn] = useState(false);
+	// 当前 provider（缺省七牛）；控制各分组字段显隐
+	const [provider, setProvider] = useState<ImageProvider>("qiniu");
 
 	const { data, isLoading, isError, error, refetch } = useQuery({
 		queryKey: ["image-hosting-config"],
@@ -57,7 +62,10 @@ function ImageHostingTab() {
 
 	// 配置到达(或 refetch)后同步开关显隐(useState 初值拿不到异步 data)
 	useEffect(() => {
-		if (data) setConvertOn(data.convertEnabled === true);
+		if (data) {
+			setConvertOn(data.convertEnabled === true);
+			setProvider(data.provider ?? "qiniu");
+		}
 	}, [data]);
 
 	const saveMutation = useMutation({
@@ -73,9 +81,13 @@ function ImageHostingTab() {
 
 	// Form 泛型为 ImageHostingConfig，onValueChange 回调签名须与之一致
 	const handleValueChange = useCallback((values: ImageHostingConfig) => {
+		const nextProvider = values.provider ?? "qiniu";
+		setProvider(nextProvider);
 		const domain =
 			typeof values.domain === "string" ? values.domain.trim() : "";
-		setHttpWarning(domain !== "" && domain.startsWith("http://"));
+		setHttpWarning(
+			nextProvider === "qiniu" && domain !== "" && domain.startsWith("http://"),
+		);
 		setConvertOn(values.convertEnabled === true);
 	}, []);
 
@@ -115,8 +127,11 @@ function ImageHostingTab() {
 	return (
 		<div style={{ maxWidth: 560 }}>
 			<Text type="tertiary">
-				密钥（AccessKey / SecretKey）不在此配置，只存于部署平台环境变量（EdgeOne / Cloudflare）
-				QINIU_ACCESS_KEY / QINIU_SECRET_KEY，变更密钥需在控制台修改后重新部署。
+				{provider === "qiniu"
+					? "密钥（AccessKey / SecretKey）不在此配置，只存于部署平台环境变量（EdgeOne / Cloudflare）QINIU_ACCESS_KEY / QINIU_SECRET_KEY，变更密钥需在控制台修改后重新部署。"
+					: provider === "repo"
+						? "仓库静态图：图片经 git 提交进 public/ 目录，随博客构建发布（约 3–5 分钟），不依赖任何第三方图床；需要服务端已配置 git 写通道凭据（与保存文章相同）。"
+						: "外部图床：浏览器直接上传到你自建的服务（兼容 CloudFlare-ImgBed 的 POST /upload + file 字段协议）。Token / 上传码保存在本站 KV（登录后台可见）；外部图床需允许本站域名跨域（CORS）。"}
 			</Text>
 
 			{httpWarning && (
@@ -130,47 +145,129 @@ function ImageHostingTab() {
 			{/* initValues 只在挂载时消费一次，故必须等配置加载完成后再渲染 Form（上方 isLoading 已保证） */}
 			<Form<ImageHostingConfig>
 				initValues={data}
-				onSubmit={(values) => saveMutation.mutate(values as ImageHostingConfig)}
+				onSubmit={(values) =>
+					saveMutation.mutate(
+						data
+							? ({ ...data, ...values } as ImageHostingConfig)
+							: (values as ImageHostingConfig),
+					)
+				}
 				onValueChange={handleValueChange}
 				disabled={saveMutation.isPending}
 			>
+				<Form.Select
+					field="provider"
+					label="图床提供方"
+					optionList={PROVIDER_OPTIONS}
+					style={{ width: 360 }}
+					onChange={(value) => setProvider(value as ImageProvider)}
+					extraText="七牛=云存储图床；仓库静态图=git 提交进 public/（无图床）；外部图床=自建服务（CloudFlare-ImgBed 等）"
+				/>
+
+				{provider === "qiniu" && (
+					<>
+						<Form.Input
+							field="bucket"
+							label="空间名（bucket）"
+							placeholder="七牛控制台的存储空间名称"
+							showClear
+						/>
+						<Form.Input
+							field="domain"
+							label="访问域名"
+							placeholder="https://your-image-host.com"
+							extraText="空间绑定的 CDN 加速域名，含协议；上传成功后用它拼图片 URL"
+							showClear
+							rules={[
+								{
+									validator: (_rule, value: string) =>
+										!value || /^https?:\/\//.test(value.trim()),
+									message: "域名必须以 http:// 或 https:// 开头",
+								},
+							]}
+						/>
+						<Form.Select
+							field="region"
+							label="存储区域"
+							optionList={REGION_OPTIONS}
+							style={{ width: 240 }}
+						/>
+						<Form.Input
+							field="prefix"
+							label="存储前缀"
+							placeholder="blog-img/"
+							extraText="上传的图片 key 统一加此前缀，留空 = 空间根目录"
+							showClear
+						/>
+					</>
+				)}
+
+				{provider === "repo" && (
+					<>
+						<Form.Input
+							field="repoDir"
+							label="仓库图片目录"
+							placeholder="public/images/uploads/"
+							showClear
+							extraText="必须位于 public/ 下（站点根路径即此目录的映射，如 /images/uploads/xxx.webp）"
+						/>
+						<Banner
+							type="info"
+							description="仓库图片会作为 git 提交进入仓库历史，仓库体积随图片增长；建议开启「上传时转换格式」压缩体积。构建完成前编辑器内预览会 404，属正常。"
+							style={{ marginBottom: 12 }}
+						/>
+					</>
+				)}
+
+				{provider === "custom" && (
+					<>
+						<Form.Input
+							field="customUrl"
+							label="上传接口地址"
+							placeholder="https://cfbed.example.com/upload"
+							showClear
+							extraText="外部图床的完整上传端点（CloudFlare-ImgBed 为 /upload）"
+						/>
+						<Form.Input
+							field="customToken"
+							label="API Token / 上传码"
+							mode="password"
+							placeholder="CloudFlare-ImgBed 的 API Token 或 authCode"
+							showClear
+						/>
+						<Form.Select
+							field="customAuthMode"
+							label="认证传递方式"
+							optionList={CUSTOM_AUTH_MODE_OPTIONS}
+							style={{ width: 360 }}
+						/>
+						<Form.Input
+							field="customFileField"
+							label="multipart 文件字段名"
+							placeholder="file"
+							showClear
+							extraText="默认 file；仅外部图床要求其它字段名时修改"
+						/>
+						<Form.Input
+							field="customUrlField"
+							label="响应 URL 字段（可选）"
+							placeholder="留空自动解析 publicUrl / url / src"
+							showClear
+							extraText="dot-path，如 0.publicUrl；留空时自动兼容 CloudFlare-ImgBed 的 [{src,publicUrl}] 响应"
+						/>
+					</>
+				)}
+
 				<Form.Switch
 					field="enabled"
-					label="启用图床"
-					extraText="未配全空间名和访问域名前无法启用；关闭后上传入口置灰，已有图片 URL 不受影响"
-				/>
-				<Form.Input
-					field="bucket"
-					label="空间名（bucket）"
-					placeholder="七牛控制台的存储空间名称"
-					showClear
-				/>
-				<Form.Input
-					field="domain"
-					label="访问域名"
-					placeholder="https://your-image-host.com"
-					extraText="空间绑定的 CDN 加速域名，含协议；上传成功后用它拼图片 URL"
-					showClear
-					rules={[
-						{
-							validator: (_rule, value: string) =>
-								!value || /^https?:\/\//.test(value.trim()),
-							message: "域名必须以 http:// 或 https:// 开头",
-						},
-					]}
-				/>
-				<Form.Select
-					field="region"
-					label="存储区域"
-					optionList={REGION_OPTIONS}
-					style={{ width: 240 }}
-				/>
-				<Form.Input
-					field="prefix"
-					label="存储前缀"
-					placeholder="blog-img/"
-					extraText="上传的图片 key 统一加此前缀，留空 = 空间根目录"
-					showClear
+					label="启用图片上传"
+					extraText={
+						provider === "qiniu"
+							? "未配全空间名和访问域名前无法启用；关闭后上传入口置灰，已有图片 URL 不受影响"
+							: provider === "repo"
+								? "关闭后所有图片上传入口置灰；已有站内图片 URL 不受影响"
+								: "未填写上传接口地址前无法启用；关闭后上传入口置灰，已有图片 URL 不受影响"
+					}
 				/>
 				<Form.InputNumber
 					field="maxSizeMB"
@@ -310,6 +407,8 @@ function ImageManageTab() {
 		queryKey: ["image-hosting-config"],
 		queryFn: () => imageHostingApi.getConfig(),
 	});
+	// 图片列表/删除仅七牛支持；repo/custom 走各自渠道管理
+	const provider = config?.provider ?? "qiniu";
 	// 列表范围：只看配置前缀下 / 整个空间（方案第二章「列表范围前端可切换」）
 	const [scope, setScope] = useState<"prefix" | "all">("prefix");
 	// 本次会话的上传记录（仅内存，刷新即清；持久列表在下方网格）
@@ -320,8 +419,8 @@ function ImageManageTab() {
 		queryFn: ({ pageParam }) => imageHostingApi.list(scope, pageParam),
 		initialPageParam: "",
 		getNextPageParam: (last) => (last.hasMore ? last.marker : undefined),
-		// 空间名配置好前不发请求（bucket 为空时后端会 400）
-		enabled: Boolean(config?.bucket),
+		// 空间名配置好前不发请求（bucket 为空时后端会 400）；非七牛不提供列表
+		enabled: provider === "qiniu" && Boolean(config?.bucket),
 	});
 
 	const removeMutation = useMutation({
@@ -372,7 +471,7 @@ function ImageManageTab() {
 			{config && config.enabled !== true && (
 				<Banner
 					type="info"
-					description="图床未启用：请先在「图床配置」Tab 填写空间信息并启用，再回来上传。"
+					description="图片上传未启用：请先在「图床配置」Tab 填写并启用，再回来上传。"
 					style={{ marginBottom: 16 }}
 				/>
 			)}
@@ -413,6 +512,14 @@ function ImageManageTab() {
 				</div>
 			)}
 
+			{provider !== "qiniu" ? (
+				<Banner
+					type="info"
+					description="当前图床提供方不是七牛：图片列表/删除仅支持七牛。仓库静态图请在 git 仓库 public/ 目录管理；外部图床请到其后台管理。"
+					style={{ marginTop: 32 }}
+				/>
+			) : (
+				<>
 			{/* 已上传列表：标题行 + scope 切换 + 刷新(小屏可换行,桌面放得下不触发) */}
 			<div
 				style={{
@@ -578,6 +685,8 @@ function ImageManageTab() {
 							</Button>
 						</div>
 					)}
+				</>
+			)}
 				</>
 			)}
 		</div>

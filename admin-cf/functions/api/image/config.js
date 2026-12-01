@@ -5,8 +5,10 @@
  *   PUT  存业务配置（字段白名单校验，非法值 400）
  *
  * 存储设计（docs/admin-image-hosting-plan.md 第五章，路径 A）：配置存 KV 单 key
- * `image_hosting_config`，不含任何密钥（AK/SK 只在环境变量，见 token 签发接口）。
- * 配置模型：{ bucket, domain, region, prefix, maxSizeMB, enabled }
+ * `image_hosting_config`。provider=qiniu 时不含密钥（AK/SK 只在环境变量，见 token 签发接口）；
+ * provider=custom 的外部图床 Token/上传码存本 KV（登录后台可读）；provider=repo 无第三方凭据。
+ * 配置模型：{ provider, bucket, domain, region, prefix, repoDir, customUrl, customToken,
+ *   customAuthMode, customFileField, customUrlField, maxSizeMB, enabled, convertEnabled, convertFormat }
  *
  * 为什么放 Edge Functions + 单文件零本地 import：KV 只有 Edge 能访问，而 Edge 多模块
  * import 会 545 且无日志（见 docs/admin-console-plan.md 十三章坑 12/15）。同 quotes/index.js，
@@ -16,6 +18,12 @@
 const SESSION_COOKIE = "firefly_admin_token";
 const DATA_KEY = "image_hosting_config";
 
+// 图床提供方白名单：qiniu=七牛云（缺省）；repo=直接提交进仓库静态目录（无图床）；custom=外部图床（兼容 CloudFlare-ImgBed 等）
+const PROVIDERS = ["qiniu", "repo", "custom"];
+
+// 外部图床认证传递方式：header=Authorization Bearer；query=?authCode=...
+const CUSTOM_AUTH_MODES = ["header", "query"];
+
 // 七牛存储区域白名单（上传/管理域名映射在 token 接口做，这里只存代号）
 const REGIONS = ["z0", "z1", "z2", "na0", "as0"];
 
@@ -24,10 +32,17 @@ const CONVERT_FORMATS = ["webp", "avif"];
 
 // 默认配置：未配置时 GET 返回它；enabled 默认 false，防止半配置状态上传失败
 const DEFAULT_CONFIG = {
+	provider: "qiniu",
 	bucket: "",
 	domain: "",
 	region: "z0",
 	prefix: "blog-img/",
+	repoDir: "public/images/uploads/",
+	customUrl: "",
+	customToken: "",
+	customAuthMode: "header",
+	customFileField: "file",
+	customUrlField: "",
 	maxSizeMB: 10,
 	enabled: false,
 	convertEnabled: false,
@@ -125,26 +140,112 @@ function getKV(context) {
 }
 
 // ---------- 配置规整与校验 ----------
-// 只接受白名单字段；返回 { config } 或 { error }
-function normalizeConfig(input) {
+// 只接受白名单字段；未下发的 provider 专属字段从 existing 保留（切换 provider 不丢原配置）。
+// 返回 { config } 或 { error }
+function normalizeConfig(input, existing = DEFAULT_CONFIG) {
 	if (!input || typeof input !== "object") return { error: "请求体必须是配置对象" };
 
-	const bucket = typeof input.bucket === "string" ? input.bucket.trim() : "";
-	let domain = typeof input.domain === "string" ? input.domain.trim() : "";
+	const rawProvider = input.provider === undefined ? existing.provider || "qiniu" : input.provider;
+	if (typeof rawProvider !== "string" || !PROVIDERS.includes(rawProvider)) {
+		return { error: `图床提供方必须是 ${PROVIDERS.join(" / ")} 之一` };
+	}
+	const provider = rawProvider;
+
+	const bucket =
+		input.bucket === undefined
+			? String(existing.bucket || "")
+			: typeof input.bucket === "string"
+				? input.bucket.trim()
+				: "";
+	let domain =
+		input.domain === undefined
+			? String(existing.domain || "")
+			: typeof input.domain === "string"
+				? input.domain.trim()
+				: "";
 	// 域名统一去掉尾部斜杠，拼 URL 时由后端补（避免 domain//key 双斜杠）
 	domain = domain.replace(/\/+$/, "");
 	if (domain !== "" && !/^https?:\/\//.test(domain)) {
 		return { error: "访问域名必须以 http:// 或 https:// 开头" };
 	}
 
-	const region = typeof input.region === "string" ? input.region : "";
+	const region =
+		input.region === undefined
+			? String(existing.region || "z0")
+			: typeof input.region === "string"
+				? input.region
+				: "";
 	if (!REGIONS.includes(region)) {
 		return { error: `存储区域必须是 ${REGIONS.join(" / ")} 之一` };
 	}
 
-	let prefix = typeof input.prefix === "string" ? input.prefix.trim() : "";
+	let prefix =
+		input.prefix === undefined
+			? String(existing.prefix || "")
+			: typeof input.prefix === "string"
+				? input.prefix.trim()
+				: "";
 	// 前缀不允许以 / 开头（七牛 key 无根斜杠概念，避免生成 //xxx key）
 	prefix = prefix.replace(/^\/+/, "");
+
+	// repo 模式目标目录：强制落在 public/ 下，防目录穿越或误写源码
+	let repoDir =
+		input.repoDir === undefined
+			? String(existing.repoDir || DEFAULT_CONFIG.repoDir)
+			: typeof input.repoDir === "string"
+				? input.repoDir.trim()
+				: "";
+	repoDir = repoDir.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+	if (repoDir === "") repoDir = "public/images/uploads";
+	if (repoDir !== "public" && !repoDir.startsWith("public/")) {
+		return { error: "仓库图片目录必须位于 public/ 下（例如 public/images/uploads/）" };
+	}
+	if (repoDir.includes("..") || /[:*?"<>|]/.test(repoDir)) {
+		return { error: "仓库图片目录不能包含 .. 或非法路径字符" };
+	}
+	repoDir = `${repoDir}/`;
+
+	// custom 外部图床字段
+	const customUrl =
+		input.customUrl === undefined
+			? String(existing.customUrl || "")
+			: typeof input.customUrl === "string"
+				? input.customUrl.trim()
+				: "";
+	if (customUrl !== "" && !/^https?:\/\//.test(customUrl)) {
+		return { error: "外部图床上传接口地址必须以 http:// 或 https:// 开头" };
+	}
+
+	const customToken =
+		input.customToken === undefined
+			? String(existing.customToken || "")
+			: typeof input.customToken === "string"
+				? input.customToken.trim()
+				: "";
+
+	const customAuthMode =
+		input.customAuthMode === undefined
+			? String(existing.customAuthMode || "header")
+			: typeof input.customAuthMode === "string"
+				? input.customAuthMode
+				: "";
+	if (!CUSTOM_AUTH_MODES.includes(customAuthMode)) {
+		return { error: `认证方式必须是 ${CUSTOM_AUTH_MODES.join(" / ")} 之一` };
+	}
+
+	const customFileField =
+		(input.customFileField === undefined
+			? String(existing.customFileField || "file")
+			: typeof input.customFileField === "string"
+				? input.customFileField.trim()
+				: "") || "file";
+
+	const customUrlField =
+		input.customUrlField === undefined
+			? String(existing.customUrlField || "")
+			: typeof input.customUrlField === "string"
+				? input.customUrlField.trim()
+				: "";
 
 	const maxSizeMB = Number(input.maxSizeMB);
 	if (!Number.isFinite(maxSizeMB) || maxSizeMB < 1 || maxSizeMB > 100) {
@@ -152,17 +253,42 @@ function normalizeConfig(input) {
 	}
 
 	const enabled = input.enabled === true;
-	// 启用时 bucket 与域名是硬前提（没它们上传成功也拼不出可访问 URL）
-	if (enabled && (bucket === "" || domain === "")) {
-		return { error: "启用图床前必须先填写空间名和访问域名" };
+	// 启用时按 provider 检查硬前提
+	if (enabled) {
+		if (provider === "qiniu" && (bucket === "" || domain === "")) {
+			return { error: "启用七牛图床前必须先填写空间名和访问域名" };
+		}
+		if (provider === "custom" && customUrl === "") {
+			return { error: "启用外部图床前必须先填写上传接口地址" };
+		}
 	}
 
 	const convertEnabled = input.convertEnabled === true;
-	// 开关关闭时前端字段会卸载不下发 convertFormat，此处兜底默认 webp
-	const convertFormat = CONVERT_FORMATS.includes(input.convertFormat) ? input.convertFormat : "webp";
+	// 开关关闭时前端字段会卸载不下发 convertFormat，此处兜底保留或默认 webp
+	const convertFormat = CONVERT_FORMATS.includes(input.convertFormat)
+		? input.convertFormat
+		: CONVERT_FORMATS.includes(existing.convertFormat)
+			? existing.convertFormat
+			: "webp";
 
 	return {
-		config: { bucket, domain, region, prefix, maxSizeMB: Math.round(maxSizeMB), enabled, convertEnabled, convertFormat },
+		config: {
+			provider,
+			bucket,
+			domain,
+			region,
+			prefix,
+			repoDir,
+			customUrl,
+			customToken,
+			customAuthMode,
+			customFileField,
+			customUrlField,
+			maxSizeMB: Math.round(maxSizeMB),
+			enabled,
+			convertEnabled,
+			convertFormat,
+		},
 	};
 }
 
@@ -182,7 +308,10 @@ async function handlePut(context, kv) {
 	} catch {
 		return badRequest("请求体解析失败");
 	}
-	const result = normalizeConfig(body);
+	const stored = await kv.get(DATA_KEY, { type: "json" });
+	const existing =
+		stored && typeof stored === "object" ? { ...DEFAULT_CONFIG, ...stored } : DEFAULT_CONFIG;
+	const result = normalizeConfig(body, existing);
 	if (result.error) return badRequest(result.error);
 
 	await kv.put(DATA_KEY, JSON.stringify(result.config));

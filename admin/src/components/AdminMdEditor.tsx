@@ -68,7 +68,7 @@ export function AdminMdEditor({
 			if (!files.length) return;
 			// config 尚未拉回时不在此拦截，交给 uploadFilesToQiniu 内再拉/校验
 			if (config && config.enabled !== true) {
-				Toast.error("图床未启用：请先在「图床配置」中填写并启用");
+				Toast.error("图片上传未启用：请先到「图床配置」启用");
 				return;
 			}
 			setUploading(true);

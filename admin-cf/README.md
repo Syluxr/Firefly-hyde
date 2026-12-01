@@ -75,7 +75,7 @@ CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
 |---|---|
 | Pages 项目 | 如 `firefly-blog`；自定义域名绑定到该项目 |
 | KV 绑定 `FIREFLY_KV` | Pages 赛道（B）：在 Pages 项目设置里新建 namespace 并绑定（`wrangler pages kv namespace create`，子命令以 --help 为准）。代码经 `context.env.FIREFLY_KV` 访问（绑定名必须为 `FIREFLY_KV`）。**Workers 赛道（C）不用这里**，见上文「KV 绑定」用 `FIREFLY_KV_ID` |
-| secrets | `ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`JWT_SECRET`、`CNB_TOKEN`、`CNB_USERNAME`、`CNB_REPO`、`CNB_BRANCH`（+ 可选 `GIT_AUTHOR_NAME/EMAIL`、`PUBLIC_ALLOWED_ORIGIN`、`WECHAT_WORK_WEBHOOK`、`FRIEND_APPLY_WEBHOOK`、`QINIU_ACCESS_KEY`、`QINIU_SECRET_KEY`） |
+| secrets | `ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`JWT_SECRET`、`CNB_TOKEN`、`CNB_USERNAME`、`CNB_REPO`、`CNB_BRANCH`（+ 可选 `GIT_AUTHOR_NAME/EMAIL`、`PUBLIC_ALLOWED_ORIGIN`、`WECHAT_WORK_WEBHOOK`、`FRIEND_APPLY_WEBHOOK`、`QINIU_ACCESS_KEY`、`QINIU_SECRET_KEY`；`QINIU_*` 仅图床 provider=七牛时需要） |
 | CNB 写 scope | CNB_TOKEN 需有 git push（写）权限；构建记录读取需 `repo-cnb-history:r` |
 
 ## 用 GitHub 作 git 源（GitHub Actions 轨道，可选）

@@ -128,15 +128,19 @@ async function stageAll(dir) {
 }
 
 /**
- * 在工作目录写入一个文件（自动建父目录）。
+ * 在工作目录写入一个文件（自动建父目录）。支持字符串（UTF-8）与二进制（Uint8Array/Buffer）。
  * @param {string} dir 工作目录
  * @param {string} relPath 相对仓库根的路径
- * @param {string} content 文件内容
+ * @param {string | Uint8Array} content 文件内容
  */
 export async function writeRepoFile(dir, relPath, content) {
 	const full = join(dir, relPath);
 	await mkdir(dirname(full), { recursive: true });
-	await writeFile(full, content, "utf8");
+	if (typeof content === "string") {
+		await writeFile(full, content, "utf8");
+	} else {
+		await writeFile(full, content);
+	}
 }
 
 /**
