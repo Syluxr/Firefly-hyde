@@ -114,18 +114,18 @@ main:
             npx tsx scripts/verify-deploy.ts
         - name: 📦️ 编译项目（Cloudflare）
           # 双轨部署：仅 DEPLOY_TARGET=cloudflare 时执行
-          # 构建布局 CF_WORKERS=1 → dist/client；functions 生成在 admin-cf/（gen 纯 Node，无依赖）
-          # assemble 内部完成 admin-cf 依赖安装 + 前端构建 + isomorphic-git CF bundle
+          # 构建布局 CF_WORKERS=1 → dist/client；统一管理后台位于 admin/
+          # assemble 内部完成 admin 依赖安装 + 前端构建 + isomorphic-git bundle + Functions 装配
           script: |
             if [ "${DEPLOY_TARGET:-edgeone}" != "cloudflare" ]; then
               echo "DEPLOY_TARGET≠cloudflare：跳过 Cloudflare 构建"
               exit 0
             fi
-            node admin-cf/scripts/gen-functions.mjs
+            node admin/scripts/gen-routes.mjs
             CF_WORKERS=1 pnpm build
             BUILD_ADMIN_CF=1 node scripts/assemble-admin-dist-cf.mjs
         - name: 🚚 部署到 Cloudflare Pages
-          # Functions（admin-cf/functions）与静态产物（dist/client）一次上传；
+          # Functions（admin/functions）与静态产物（dist/client）一次上传；
           # KV 绑定 FIREFLY_KV 与 secrets 为 Pages 项目级配置（见 DEPLOYMENT.md）
           script: |
             if [ "${DEPLOY_TARGET:-edgeone}" != "cloudflare" ]; then

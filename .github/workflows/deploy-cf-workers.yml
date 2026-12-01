@@ -1,8 +1,8 @@
-# CF 版（admin-cf）构建部署流水线 —— GitHub Actions 轨道（Track C：Cloudflare Workers）
+# Cloudflare Workers（Track C）构建部署流水线 —— 统一管理后台 admin/
 #
 # git 源 = 本 GitHub 仓库；后台写回通道经 GIT_REMOTE_URL 指向这里
-# （admin-cf/functions/_shared/git-cf.js，零代码改动）。
-# EdgeOne 版（admin/）与 CNB 流水线（.cnb.yml）保持原样，互不影响。
+# （admin/functions/_shared/git.js，直走 GitHub Git Data API 免 clone）。
+# EdgeOne Pages（.cnb.yml）共用同一套 admin/，构建期按平台装包。
 #
 # 触发：
 #   - push main（后台草稿保存带 [skip build] 前缀，全草稿批次自动跳过构建）
@@ -38,7 +38,7 @@ permissions:
   contents: read
 
 jobs:
-  # 后台存草稿的 commit 带 "[skip build]" 前缀（见 admin/cloud-functions/api/posts/[[path]].js）。
+  # 后台存草稿的 commit 带 "[skip build]" 前缀（见 admin/functions/api/posts/[[...path]].js）。
   # 本次 push 的所有 commit 都是草稿时跳过构建部署（KV 通道不受影响，草稿随时可补发布）；
   # 手动触发（workflow_dispatch）始终执行构建部署。
   skip-check:
@@ -91,7 +91,7 @@ jobs:
           cache: pnpm
       - name: 安装依赖
         run: pnpm install
-      # Track C 一键构建 + 部署（gen-functions → CF_WORKERS=1 构建 → 组装 admin-cf → KV 注入 → wrangler deploy）
+      # Track C 一键构建 + 部署（gen-routes → CF_WORKERS=1 构建 → 组装 admin → KV 注入 → wrangler deploy）
       - name: 构建并部署到 Cloudflare Workers（Track C）
         run: pnpm deploy:workers
       - name: 部署后状态确认

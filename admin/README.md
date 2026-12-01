@@ -1,76 +1,70 @@
-# Firefly 管理后台
+# Firefly 统一管理后台（Cloudflare + EdgeOne 双平台通用）
 
-Firefly 博客的 Web 管理后台。**已并站进主博客项目**：admin 前端走博客域名 `/admin/` 子路径（HashRouter），后端 Edge/Cloud Functions 与博客静态站同库共存、`/api/*` 同域命中，由主博客根 `package.json` 的 `build` 脚本统一构建、根 `.cnb.yml` 用 `edgeone makers deploy` 一次部署到 EdgeOne Makers 项目 `<your-edgeone-project>`。
-完整并站方案见仓库根目录 `docs/admin-merge-plan.md`；admin 原始设计文档见 `docs/admin-console-plan.md`。
-
-> 注：上述两份设计文档未随 fork 携带进本仓库（`docs/` 下不存在），相关机制细节以各代码文件头部注释为准（如 EdgeOne 单文件零 import 约束、vendor bundle、CNB 写通道限制等）。
+Firefly 博客的 Web 管理后台。**已合并为唯一一套后台源码（`admin/`）并并站进主博客 `/admin/` 子路径**，构建期按目标平台装包，同时支持 **Cloudflare Workers（Track C）**、**Cloudflare Pages（Track B）** 与 **EdgeOne Pages（Track A）**（完整部署与迁移见仓库根 [DEPLOYMENT.md](../DEPLOYMENT.md) 与 [设计文档](../docs/plans/2026-12-02-unified-admin-design.md)）。
 
 ## 技术栈
 
 - Vite 5 + React 18 + TypeScript
 - Semi Design（`@douyinfe/semi-ui` + `@douyinfe/semi-icons`）
-- React Router（HashRouter，规避 EdgeOne 不支持 SPA rewrite 的限制）
+- React Router（HashRouter，免 SPA rewrite）
 - TanStack Query（请求缓存 / 失效重取）
-- md-editor-rt（Markdown 编辑器；Semi 只有 `MarkdownRender` 渲染器无编辑器）
+- md-editor-rt（Markdown 编辑器）
 
 ## 目录
 
 ```
 admin/
-├─ src/                 前端 SPA（React + Semi，base=/admin/）
-├─ edge-functions/      Edge Runtime 函数：读 CNB API、KV、JWT 签验、公开只读 API
-├─ cloud-functions/     Node.js 20 函数：isomorphic-git 写文件回 CNB 仓库
-├─ middleware.js        全局 JWT 鉴权中间件
-├─ scripts/             部署产物打包脚本（含独立部署应急退路）
-└─ edgeone.json         EdgeOne 项目配置（maxDuration、/assets/* 缓存）
+├─ src/                 唯一前端 SPA（React + Semi，base=/admin/）
+├─ functions/           唯一后端源码（32 个路由 + 纯 Web 标准共享层）
+│  ├─ _middleware.js    Cloudflare Pages / Workers 全局鉴权中间件
+│  ├─ _shared/          统一共享模块：cnb.js（读+BUILDS_SOURCE）/ git.js（GitHub API + 内存 isomorphic-git）/ jwt.js / requireAuth.js / memory-fs-client.js / cookie.js / frontmatter.js / response.js / vendor/
+│  └─ api/**            22 个单文件双平台 KV 路由 + 10 个云函数路由
+├─ worker/              Cloudflare Workers 入口（entry.js + scripts/gen-routes.mjs 生成的 routes.generated.js）
+├─ edgeone/             EdgeOne 平台薄配置（middleware.js + edgeone.json，仅 EdgeOne 装包时复制）
+└─ scripts/             gen-routes.mjs / bundle-isomorphic-git.mjs / kv-sync.mjs / seed-all.mjs / generate-password-hash.mjs / smoke-*
 ```
 
-> 生产构建时，根 `scripts/assemble-admin-dist.mjs` 会把 `admin/dist`（Vite 产物）拷到主博客 `dist/admin/`，并把 `edge-functions/`、`cloud-functions/`、`middleware.js`、`edgeone.json` 拍平到主博客 `dist/` 根级，由 Makers 按根约定发现函数。
+> 生产构建时：
+> - **Cloudflare**：`pnpm build:workers` / `pnpm build:cf` 将 `admin/dist` 装到 `dist/client/admin/`，直接复用 `admin/functions/` 与 `admin/worker/entry.js`。
+> - **EdgeOne**：`BUILD_ADMIN=1 pnpm build` 通过 `scripts/assemble-admin-dist.mjs` 自动将 `admin/functions/api/**` 拆分为 `dist/edge-functions/api/**`（零本地 import 单文件）与 `dist/cloud-functions/api/**`（引用 `_shared/`，并将 `posts/[[...path]].js` 重命名为 `posts/[[path]].js`），同时复制 `admin/edgeone/{middleware.js,edgeone.json}` 到 `dist/`。
 
 ## 本地开发
 
 ```bash
-# 首次
-cd admin
-pnpm install
-edgeone makers link         # 关联 <your-edgeone-project> 项目，同步 KV 绑定与环境变量
+cd admin && pnpm install
 
-# 前端 + 函数一体化联调（推荐）
-edgeone makers dev          # 默认 localhost:8088
+# Cloudflare Workers（Track C，推荐）
+npx wrangler dev                        # 仓库根，默认 8787（KV 本地模拟，secrets 放 .dev.vars）
+cd admin && pnpm dev                    # 5173，默认 proxy /api/* → 8787
 
-# 或者仅前端（函数将 fetch 失败）
-pnpm dev                    # localhost:5173，vite proxy /api/* → 8088
+# Cloudflare Pages（Track B）
+npx wrangler pages dev                  # 默认 8788
+cd admin && VITE_API_BASE=http://localhost:8788 pnpm dev
+
+# EdgeOne Pages（Track A）
+edgeone makers dev                      # 默认 8088
+cd admin && VITE_API_BASE=http://localhost:8088 pnpm dev
 ```
 
-## 构建
+## 构建与部署
 
 ```bash
-# 仅构建 admin（产出 admin/dist/，不组装到主博客）
-pnpm build:vite
-
-# 完整 build（产出 admin/deploy-dist/，含函数拍平，供独立部署应急退路用）
-pnpm build
+# 仓库根：
+pnpm gen:admin                  # 新增/删除 functions/api/** 路由后更新 worker/routes.generated.js
+pnpm deploy:workers             # Cloudflare Workers（Track C）一键构建 + 部署
+pnpm build:cf && pnpm deploy:cf # Cloudflare Pages（Track B）
+BUILD_ADMIN=1 pnpm build        # EdgeOne Pages（Track A）构建到 dist/
 ```
 
-`deploy-dist/` 是 admin **应急独立部署**的目标：包含 Vite 产物、`edge-functions/`、`cloud-functions/`、`middleware.js`、`edgeone.json`、根 `package.json`。生产路径不从此处部署，只在主博客统一部署出问题时作热回退（见下方"手动部署后台"）。
+## 构建记录数据源（`BUILDS_SOURCE`）
 
-## 部署
-
-**生产路径（默认）**：由根 `.cnb.yml` 触发，主博客一次构建含 admin（CNB 已 `export BUILD_ADMIN=1`）：
-
-```bash
-# 仓库根目录（本地复现需显式开启 admin 构建）
-BUILD_ADMIN=1 pnpm build        # astro build + pagefind + assemble-admin-dist（admin 并入 dist/）
-edgeone makers deploy ./dist -n <your-edgeone-project> --token $EDGEONE_PAGES_API_TOKEN
-```
-
-> `BUILD_ADMIN` 开关：`assemble-admin-dist.mjs` 仅在 `BUILD_ADMIN=1` 时把 admin 产物拍平进 `dist/`，否则跳过只出博客。这是为了让普通主题用户 `pnpm build` 不被 admin 拖累；本仓库 CNB 流水线已显式开启。
-
-push 到 main 分支后 CNB 自动跑上述流程。访问 `https://博客域名/admin/` 进入后台，`/api/*` 同域命中函数。
+后台「构建记录」页与仪表盘的「最近构建」由 `functions/_shared/cnb.js` 的 `getBuildLogs()` 提供：
+- `auto`（缺省）：无 `GIT_REMOTE_URL` → CNB 构建日志；GitHub 源在有 CF 凭据（`CF_API_TOKEN`+`CF_ACCOUNT_ID`）时默认读 Cloudflare 构建（Pages / Workers Builds），无 CF 凭据回退 GitHub Actions runs。
+- `cf` / `cnb`（同 `edgeone`）/ `github`：显式指定数据源。详参 [cloudflare-setup-checklist.md](../docs/cloudflare-setup-checklist.md) §2。
 
 ## 环境变量（生产）
 
-在 EdgeOne 控制台 **`<your-edgeone-project>`** 项目设置中配置（生产 + 预览），完整说明见 `docs/admin-console-plan.md` 7.1 节（文档缺失时以代码注释为准）。并站后 secrets 跟主博客同一项目，不再分散。
+在部署平台控制台（Cloudflare Workers/Pages 或 EdgeOne 项目设置）配置，双平台变量名完全一致：
 
 | 变量 | 说明 |
 |------|------|

@@ -4,11 +4,11 @@ dist/
 deploy-dist/
 .edgeone/
 
-# isomorphic-git 预打包产物（CI 每次 build 由 scripts/bundle-isomorphic-git.mjs 重生成，见十三章坑 4）
-cloud-functions/_shared/vendor/
+# isomorphic-git 统一预打包产物（CI/构建期由 scripts/bundle-isomorphic-git.mjs 重生成）
+functions/_shared/vendor/
 
-# 本地暂存（联调期间临时移走的写链路函数，已于 2b 归位；保留忽略以防残留）
-.cloud-funcs-stash/
+# KV 迁移导出产物（scripts/kv-sync.mjs 生成，勿入库）
+kv-export.json
 
 # TypeScript composite / vite.config 编译产物
 *.tsbuildinfo
@@ -33,7 +33,5 @@ yarn-error.log*
 .DS_Store
 
 # Tencent Cloud EdgeOne
-.env
 .edgeone/*
 .tef_dist/*
-  

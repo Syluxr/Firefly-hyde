@@ -2,7 +2,7 @@
  * 后台「博客配置」JSON 化桥接层
  *
  * 设计：
- *   - 管理后台（admin / admin-cf）读写 `src/config/settings/<domain>.json`（22 个域，
+ *   - 管理后台（admin）读写 `src/config/settings/<domain>.json`（22 个域，
  *     域名 = settings/ 目录下 JSON 文件名 = /api/config 的 API key）。
  *   - 每个 settings JSON 是一份**完整配置文档**（后台读-改-写整对象），字段形态以
  *     后台 config-schema 为准（与 src/config/*.ts 的默认值字段名对齐，个别域有

@@ -1,11 +1,11 @@
 /**
- * 部署 Cloudflare 变体：wrangler pages deploy <siteRoot> --functions admin-cf/functions
+ * 部署 Cloudflare Pages 变体：wrangler pages deploy <siteRoot>（含装配好的 admin/functions）
  *
  * 用法（仓库根）：
  *   CF_PAGES_PROJECT=<pages 项目名> pnpm deploy:cf
  *   凭据：wrangler 自动读取 CF_API_TOKEN 环境变量（或本机 .wrangler 登录态）。
  *
- * 前置：已执行 pnpm build:cf（或 CNB 流水线的 CF 构建阶段）产出 <siteRoot> + admin-cf/functions。
+ * 前置：已执行 pnpm build:cf（或 CNB 流水线的 CF 构建阶段）产出 <siteRoot> + functions/。
  *
  * 说明：CF Pages 的 Functions（functions/ 目录）与静态产物（<siteRoot>）一起上传，
  * KV 绑定 FIREFLY_KV 与 secrets 在 Pages 项目级配置（见 DEPLOYMENT.md），不随本次上传。
@@ -29,8 +29,8 @@ if (!project) {
 	process.exit(1);
 }
 
-if (!existsSync(resolve(ROOT, "admin-cf/functions"))) {
-	console.error("[deploy-cf] 未找到 admin-cf/functions/（请先 pnpm gen:admin-cf 生成并检查手工模块）");
+if (!existsSync(resolve(ROOT, "admin/functions"))) {
+	console.error("[deploy-cf] 未找到 admin/functions/（请确认统一后台目录完整）");
 	process.exit(1);
 }
 
@@ -38,14 +38,14 @@ if (!existsSync(resolve(ROOT, "admin-cf/functions"))) {
 const siteRoot = existsSync(resolve(ROOT, "dist/client")) ? "dist/client" : "dist";
 if (!existsSync(resolve(ROOT, siteRoot, "build-info.json"))) {
 	console.error(
-		`[deploy-cf] 未找到 ${siteRoot}/build-info.json：请先执行 pnpm build:cf（CF_WORKERS 构建 + admin-cf 组装）`,
+		`[deploy-cf] 未找到 ${siteRoot}/build-info.json：请先执行 pnpm build:cf（CF_WORKERS 构建 + admin 组装）`,
 	);
 	process.exit(1);
 }
 
 // `wrangler pages deploy` 没有 --functions 参数（2026-11 实测 --help 确认）：
 // Pages 按目录约定从输出目录下的 functions/ 识别函数，故 assemble 阶段已把
-// admin-cf/functions 复制到 <siteRoot>/functions。此处只校验它到位，不再传 --functions。
+// admin/functions 复制到 <siteRoot>/functions。此处只校验它到位，不再传 --functions。
 if (!existsSync(resolve(ROOT, siteRoot, "functions"))) {
 	console.error(
 		`[deploy-cf] 未找到 ${siteRoot}/functions/：Pages Functions 未装配。\n` +

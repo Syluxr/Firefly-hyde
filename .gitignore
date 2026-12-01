@@ -13,11 +13,10 @@ public/build-info.json
 # dependencies
 node_modules/
 
-# admin-cf 构建产物（CF 变体；admin-cf/.gitignore 亦有同规则，此处双保险）
-admin-cf/dist/
-admin-cf/functions/_shared/vendor/
-admin-cf/kv-export.json
-admin-cf/functions/.generated-manifest.json
+# 统一管理后台构建产物（admin/.gitignore 亦有同规则，此处双保险）
+admin/dist/
+admin/functions/_shared/vendor/
+admin/kv-export.json
 
 # logs
 npm-debug.log*

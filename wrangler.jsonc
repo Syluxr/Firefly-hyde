@@ -2,15 +2,15 @@
 	// wrangler.jsonc —— Firefly 博客 + 后台管理（Workers 变体，Track C）
 	// 设计文档：docs/plans/2026-11-19-workers-admin-variant-design.md
 	//
-	// 部署流程：pnpm deploy:workers（CF 布局构建 → dist/client + 组装 admin-cf → wrangler deploy）
+	// 部署流程：pnpm deploy:workers（CF 布局构建 → dist/client + 组装统一 admin → wrangler deploy）
 	// 一次性配置：KV 绑定 + secrets（见 DEPLOYMENT.md「Track C」小节）
 
 	"name": "firefly-hyde",
 	"compatibility_date": "2025-01-01",
 	"compatibility_flags": ["nodejs_compat"],
 
-	// Worker 入口：/api/* 路由到 admin-cf/functions 处理器；其余经 env.ASSETS 出静态资产
-	"main": "admin-cf/worker/entry.js",
+	// Worker 入口：/api/* 路由到 admin/functions 处理器；其余经 env.ASSETS 出静态资产
+	"main": "admin/worker/entry.js",
 
 	"assets": {
 		// CF 布局：CF_WORKERS=1 astro build 输出在 dist/client（见 scripts/site-root.ts）

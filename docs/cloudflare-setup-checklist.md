@@ -14,7 +14,7 @@ Cloudflare Workers Builds（Git 集成）或本地 `pnpm deploy:workers`，三�
 | `keep_vars` | `true` | 部署不清空控制台配置的**明文（Text）环境变量**；Secret 本身也不会被部署删除 |
 | `kv_namespaces` | `[{ "binding": "FIREFLY_KV" }]`（**不写 id**） | wrangler 4.x 自动继承控制台现有同名 KV 绑定（`type: "inherit"`），namespace id 不需要进仓库 / GitHub Actions / 环境变量 |
 | `build.command` | `pnpm build:workers` | CI 的 Deploy command 为 `npx wrangler deploy` 时自动补构建 |
-| `main` / `assets` | `admin-cf/worker/entry.js` / `./dist/client` | Worker 入口与静态资产目录 |
+| `main` / `assets` | `admin/worker/entry.js` / `./dist/client` | Worker 入口与静态资产目录 |
 
 ## 1. 绑定（Cloudflare 控制台，一次性）
 
@@ -22,7 +22,7 @@ Cloudflare Workers Builds（Git 集成）或本地 `pnpm deploy:workers`，三�
       （`npx wrangler kv namespace create FIREFLY_KV` 或控制台创建）。
 - [ ] **KV 绑定**：Workers & Pages → `firefly-hyde` → Settings →
       **KV Namespace Bindings** → 添加绑定，绑定名必须为 `FIREFLY_KV`
-      （代码统一经 `env.FIREFLY_KV` 访问，见 `admin-cf/functions` 处理器），
+      （代码统一经 `env.FIREFLY_KV` 访问，见 `admin/functions` 处理器），
       指向第 1 项的命名空间。
 - 无需在其他任何地方填写 namespace id；后续 `wrangler deploy` 会自动继承该绑定。
 - 未绑定 KV 时部署仍成功：静态站与 `/admin/` 正常，公开只读接口降级为空数据，
@@ -107,7 +107,7 @@ Secrets**，分 **Environment Variable**（明文 Text）与 **Encrypted Key**�
 ## 5. 一次性数据迁移（从 EdgeOne 切过来时执行一次）
 
 ```bash
-cd admin-cf
+cd admin
 node scripts/kv-sync.mjs <EDGEONE_ADMIN_ORIGIN> <USERNAME> '<PASSWORD>'
 # 生成 kv-export.json（[{ "key": "...", "value": "<JSON 字符串值>" }, ...]）
 npx wrangler kv bulk put kv-export.json --binding FIREFLY_KV --remote
@@ -122,7 +122,7 @@ npx wrangler kv bulk put kv-export.json --binding FIREFLY_KV --remote
 - [ ] 仓库根 `.dev.vars`（已 gitignore）：放 `CF_API_TOKEN` 与 §2 各
       Secret；KV 本地由 wrangler 自动模拟，**无需** `FIREFLY_KV_ID`。
 - 启动：`npx wrangler dev`（默认 8787）+
-  `cd admin-cf && VITE_API_BASE=http://localhost:8787 pnpm dev`（5173）。
+  `cd admin && pnpm dev`（5173，默认 proxy `/api` → 8787）。
 
 ## 7. 部署后验收
 

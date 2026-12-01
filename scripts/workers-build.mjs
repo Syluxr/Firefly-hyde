@@ -2,10 +2,10 @@
  * Track C（Workers 变体）构建流水线——build-workers.mjs 与 deploy-workers.mjs 共用。
  *
  * 对应设计文档 docs/plans/2026-11-19-workers-admin-variant-design.md §3.4：
- *   1. gen-functions（生成 functions/** + worker/routes.generated.js 路由表）
+ *   1. gen-routes（生成 admin/worker/routes.generated.js 路由表）
  *   2. CF_WORKERS=1 pnpm build（→ dist/client + dist/server；build 尾部的 EdgeOne 组装器
  *      因未设 BUILD_ADMIN 自动 no-op，与 pnpm build:cf 前两步同语义）
- *   3. BUILD_ADMIN_CF=1 组装 admin-cf（装依赖 → Vite → isomorphic-git CF bundle →
+ *   3. BUILD_ADMIN_CF=1 组装统一 admin（装依赖 → Vite → isomorphic-git bundle →
  *      dist/client/admin/、functions/、_headers、_routes.json）
  *   4. 守卫 dist/client/build-info.json；往 .assetsignore 追加 functions/、_routes.json
  *   5. 清理陈旧 .wrangler/deploy/config.json 重定向（防部署被劫持到旧产物配置）
@@ -166,13 +166,13 @@ export function buildWorkers() {
 		return materializeWranglerConfig();
 	}
 
-	// 1) 生成 functions/** + Worker 路由表（gen-functions 内含 KEEP 写回，纯 Node 无依赖）
-	run("node admin-cf/scripts/gen-functions.mjs");
+	// 1) 生成 Worker 路由表（扫描 admin/functions/api/**，纯 Node 无依赖）
+	run("node admin/scripts/gen-routes.mjs");
 
 	// 2) CF 布局构建（CF_WORKERS=1 → dist/client）
 	run("pnpm build", { CF_WORKERS: "1" });
 
-	// 3) 组装 admin-cf（admin-cf 依赖安装 + Vite 前端 + isomorphic-git CF bundle + 复制产物/函数）
+	// 3) 组装统一 admin（admin 依赖安装 + Vite 前端 + isomorphic-git bundle + 复制产物/函数）
 	run("node scripts/assemble-admin-dist-cf.mjs", { BUILD_ADMIN_CF: "1" });
 
 	// 4) 守卫：CF 布局产物必须存在（对齐 deploy-cf.mjs 的 build-info 校验），防止资产根错位部署
