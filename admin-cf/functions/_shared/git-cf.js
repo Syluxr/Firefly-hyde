@@ -1,13 +1,14 @@
 /**
- * Git 写操作 —— Cloudflare Pages / Workers 版（plumbing 内存法）
+ * Git 写操作 —— Cloudflare Pages / Workers 版
  *
- * 对应 EdgeOne 版 cloud-functions/_shared/git.js 的 CF 改写：
- *   - EdgeOne：node:fs + /tmp + isomorphic-git node http 传输，shallow clone（含 checkout）
- *     → 改文件 → statusMatrix 全量 add → commit → push（实测 ~28s，靠 maxDuration=120s 兜底）
- *   - CF：无 /tmp、无 node:fs、30s wall-clock（付费可延长）。改为：
- *     内存 FsClient（memory-fs-client.js，零依赖）+ isomorphic-git/http/web（fetch 传输）
- *     + shallow clone（noCheckout）+ 增量写树（只重建受影响目录）+ 最小 push
- *     （新 commit + 改动 tree + 改动 blob），目标 <10s，30s 内安全。
+ * 写通道按远程目标自动选择：
+ *   1. GIT_REMOTE_URL 指向 github.com（快速通道，优先）：
+ *      直接走 GitHub Git Data REST API（ref → commit → blob → tree → commit → update ref），
+ *      不 clone 仓库、不在 Worker 内存解压 packfile/执行纯 JS zlib，单次写入仅需 ~1s、
+ *      <5ms CPU 与几 MB 内存，避免大仓库或二进制图片上传触发 CF Workers 503（Error 1102 资源超限）。
+ *   2. 默认 CNB 仓库 / 自托管 git / 本地 Spike：
+ *      内存 FsClient（memory-fs-client.js，零依赖）+ isomorphic-git/http/web（fetch 传输）
+ *      + shallow clone（noCheckout）+ 增量写树 + 最小 push。
  *
  * 依赖 isomorphic-git CF vendor bundle（scripts/bundle-isomorphic-git-cf.mjs 生成，
  * 含 isomorphic-git 主体 + http/web fetch 传输；零 Node 内置依赖，browser 可打包）。
@@ -18,17 +19,21 @@
  *   deleteRepoFile(repo, relPath)
  *   GitOpError
  * 唯一差别：mutate(repo) 的回调参数不是真实工作树目录，而是「仓库门面」：
- *   repo.read(relPath)  → 读仓库当前文件内容（内存 pending 优先，否则 HEAD 对象库按需取 blob；不存在返回 null）
+ *   repo.read(relPath)  → 读仓库当前文件内容（内存 pending 优先，否则 HEAD 对象库/API 按需取；不存在返回 null）
  *   repo.write(relPath, content) / repo.delete(relPath) → 记录变更，commit 时统一落盘
  *
  * 依赖环境变量（与 EdgeOne 版相同）：
  *   CNB_TOKEN / CNB_USERNAME / CNB_REPO / CNB_BRANCH / GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL
+ *   可选：GIT_REMOTE_URL（指向 github.com 时切到 GitHub Git Data API，CNB_TOKEN = GitHub PAT）
  */
 
 import { git, http } from "./vendor/isomorphic-git-cf.bundle.js";
 import { createMemoryFsClient } from "./memory-fs-client.js";
 
 const CNB_HOST = "https://cnb.cool";
+const GITHUB_API_BASE = "https://api.github.com";
+const GITHUB_USER_AGENT = "firefly-hyde-admin-cf";
+const GITHUB_TIMEOUT_MS = 20_000;
 
 function normalizeRemoteUrl(raw) {
 	const trimmed = (raw || "").trim();
@@ -312,8 +317,255 @@ export async function applyChangesAndCommit(p) {
 	return { commitOid: newCommit, newTreeOid: newRootOid };
 }
 
+// ---------- GitHub Git Data API 快速写通道（免 clone，规避 CF Workers CPU/内存 503） ----------
+
+function parseGitHubOwnerRepo(url) {
+	const m = /github\.com[/:]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i.exec((url || "").trim());
+	if (!m) return null;
+	const repo = m[2].replace(/\.git$/i, "");
+	return repo ? { owner: m[1], repo } : null;
+}
+
+function encodePath(p) {
+	return String(p || "")
+		.replace(/^\/+|\/+$/g, "")
+		.split("/")
+		.filter(Boolean)
+		.map((seg) => encodeURIComponent(seg))
+		.join("/");
+}
+
+function bytesToBase64(data) {
+	const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+	const CHUNK = 0x2000;
+	let binary = "";
+	for (let i = 0; i < bytes.length; i += CHUNK) {
+		binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+	}
+	return btoa(binary);
+}
+
+async function readGhErrorDetail(res) {
+	const remaining = res.headers?.get?.("x-ratelimit-remaining");
+	let msg = "";
+	try {
+		const text = await res.text();
+		if (text) {
+			try {
+				const parsed = JSON.parse(text);
+				if (typeof parsed?.message === "string") msg = parsed.message;
+			} catch {
+				msg = text.slice(0, 160).replace(/\s+/g, " ").trim();
+			}
+		}
+	} catch {
+		// 忽略响应体读取失败
+	}
+	const parts = [String(res.status)];
+	if (remaining === "0") parts.push("GitHub API 限流");
+	if (msg) parts.push(msg);
+	return parts.join("，");
+}
+
+function ghFetch(token, url, opts = {}) {
+	const headers = {
+		Accept: opts.accept || "application/vnd.github+json",
+		"User-Agent": GITHUB_USER_AGENT,
+		"X-GitHub-Api-Version": "2022-11-28",
+	};
+	if (token) headers.Authorization = `Bearer ${token}`;
+	if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+	const signal =
+		typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+			? AbortSignal.timeout(GITHUB_TIMEOUT_MS)
+			: undefined;
+	return fetch(url, {
+		method: opts.method || "GET",
+		headers,
+		body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+		...(signal ? { signal } : {}),
+	});
+}
+
+async function ghJson(token, url, opts = {}, actionLabel = "GitHub API 写入") {
+	const res = await ghFetch(token, url, opts);
+	if (!res.ok) {
+		const detail = await readGhErrorDetail(res);
+		if (res.status === 401) {
+			throw new GitOpError(401, `GitHub 鉴权失败（${detail}）：请检查 CNB_TOKEN（GitHub PAT）`);
+		}
+		if (res.status === 403) {
+			throw new GitOpError(
+				403,
+				`GitHub 权限不足或限流（${detail}）：请确认 PAT 具有 Contents 读写权限`,
+			);
+		}
+		throw new GitOpError(res.status, `${actionLabel}失败（${detail}）`);
+	}
+	return await res.json();
+}
+
+async function commitAndPushViaGitHubApi(gh, cfg, commitMessage, mutate) {
+	if (!cfg.token) {
+		throw new GitOpError(500, "服务器缺少 CNB_TOKEN（GitHub PAT）配置");
+	}
+	const repoBase = `${GITHUB_API_BASE}/repos/${encodeURIComponent(gh.owner)}/${encodeURIComponent(
+		gh.repo,
+	)}`;
+	const branchPath = encodePath(cfg.branch);
+
+	// 遇到并发推送导致的 fast-forward 冲突（PATCH ref 422）时自动基于最新 HEAD 重试 1 次
+	for (let attempt = 0; attempt < 2; attempt++) {
+		// 1) 获取分支 HEAD commit 与根 tree
+		const refData = await ghJson(
+			cfg.token,
+			`${repoBase}/git/ref/heads/${branchPath}`,
+			{},
+			"读取 GitHub 分支引用",
+		);
+		const headOid = refData?.object?.sha;
+		if (!headOid) {
+			throw new GitOpError(502, `无法解析分支 ${cfg.branch} 的 HEAD SHA`);
+		}
+		const headCommit = await ghJson(
+			cfg.token,
+			`${repoBase}/git/commits/${encodeURIComponent(headOid)}`,
+			{},
+			"读取 GitHub HEAD 提交",
+		);
+		const baseTreeOid = headCommit?.tree?.sha;
+		if (!baseTreeOid) {
+			throw new GitOpError(502, `无法解析提交 ${headOid} 的 tree SHA`);
+		}
+
+		// 2) 收集变更（门面 read 按需走 contents raw API，与 isomorphic-git 门面语义一致）
+		const writes = new Map();
+		const deletes = new Set();
+		const normRel = (p) => String(p || "").replace(/^\/+/, "");
+		const repoFacade = {
+			async read(relPath) {
+				const np = normRel(relPath);
+				if (writes.has(np)) return writes.get(np);
+				if (deletes.has(np)) return null;
+				const res = await ghFetch(
+					cfg.token,
+					`${repoBase}/contents/${encodePath(np)}?ref=${encodeURIComponent(headOid)}`,
+					{ accept: "application/vnd.github.v3.raw" },
+				);
+				if (res.status === 404) return null;
+				if (!res.ok) {
+					const detail = await readGhErrorDetail(res);
+					throw new GitOpError(res.status, `读取仓库文件失败：${np}（${detail}）`);
+				}
+				return await res.text();
+			},
+			write(relPath, content) {
+				const np = normRel(relPath);
+				writes.set(np, content);
+				deletes.delete(np);
+			},
+			delete(relPath) {
+				const np = normRel(relPath);
+				deletes.add(np);
+				writes.delete(np);
+			},
+		};
+
+		await mutate(repoFacade);
+		if (writes.size === 0 && deletes.size === 0) {
+			return { commitOid: headOid, branch: cfg.branch };
+		}
+
+		// 3) 写入新 blob（有界并发 ≤ 4，契合 CF Workers 出站连接上限）
+		const writeEntries = [...writes.entries()];
+		const treeEntries = [];
+		const BLOB_CONCURRENCY = 4;
+		for (let i = 0; i < writeEntries.length; i += BLOB_CONCURRENCY) {
+			const batch = writeEntries.slice(i, i + BLOB_CONCURRENCY);
+			const created = await Promise.all(
+				batch.map(async ([relPath, content]) => {
+					const payload =
+						typeof content === "string"
+							? { content, encoding: "utf-8" }
+							: { content: bytesToBase64(content), encoding: "base64" };
+					const blob = await ghJson(
+						cfg.token,
+						`${repoBase}/git/blobs`,
+						{ method: "POST", body: payload },
+						`创建文件对象 ${relPath}`,
+					);
+					return { path: relPath, mode: "100644", type: "blob", sha: blob.sha };
+				}),
+			);
+			treeEntries.push(...created);
+		}
+
+		// 4) 处理删除：仅对 HEAD 中实际存在的文件下发 sha: null（兼容 deleteRepoFile 忽略不存在文件语义）
+		for (const relPath of deletes) {
+			const check = await ghFetch(
+				cfg.token,
+				`${repoBase}/contents/${encodePath(relPath)}?ref=${encodeURIComponent(headOid)}`,
+			);
+			if (check.status === 404) continue;
+			if (!check.ok) {
+				const detail = await readGhErrorDetail(check);
+				throw new GitOpError(check.status, `校验待删文件失败：${relPath}（${detail}）`);
+			}
+			treeEntries.push({ path: relPath, mode: "100644", type: "blob", sha: null });
+		}
+
+		if (treeEntries.length === 0) {
+			return { commitOid: headOid, branch: cfg.branch };
+		}
+
+		// 5) 增量建树 + 创建提交
+		const newTree = await ghJson(
+			cfg.token,
+			`${repoBase}/git/trees`,
+			{ method: "POST", body: { base_tree: baseTreeOid, tree: treeEntries } },
+			"构建 GitHub 目录树",
+		);
+		const nowIso = new Date().toISOString();
+		const newCommit = await ghJson(
+			cfg.token,
+			`${repoBase}/git/commits`,
+			{
+				method: "POST",
+				body: {
+					message: commitMessage,
+					tree: newTree.sha,
+					parents: [headOid],
+					author: { name: cfg.authorName, email: cfg.authorEmail, date: nowIso },
+					committer: { name: cfg.authorName, email: cfg.authorEmail, date: nowIso },
+				},
+			},
+			"创建 GitHub 提交",
+		);
+
+		// 6) 更新分支引用（非强推）
+		const patchRes = await ghFetch(cfg.token, `${repoBase}/git/refs/heads/${branchPath}`, {
+			method: "PATCH",
+			body: { sha: newCommit.sha, force: false },
+		});
+		if (patchRes.ok) {
+			return { commitOid: newCommit.sha, branch: cfg.branch };
+		}
+		if (patchRes.status === 422 && attempt === 0) {
+			continue; // 分支并发前进，重跑一次
+		}
+		const detail = await readGhErrorDetail(patchRes);
+		throw new GitOpError(
+			patchRes.status === 422 ? 409 : patchRes.status,
+			`推送到分支 ${cfg.branch} 失败（${detail}）`,
+		);
+	}
+	throw new GitOpError(409, `推送到分支 ${cfg.branch} 发生并发冲突，请重试`);
+}
+
 /**
- * 在内存仓库做一次「shallow 拉取（不 checkout）→ 变更回调 → 增量 commit → 最小 push」事务。
+ * 提交并推送变更。
+ * - GIT_REMOTE_URL 指向 GitHub 时走 GitHub Git Data API（免 clone，低内存/低 CPU，无 503）；
+ * - 其余远程（CNB / 自托管 git）走内存 isomorphic-git shallow clone → 增量 commit → push。
  * @param {Record<string,string|undefined>} env
  * @param {string} commitMessage 提交信息（中文），skipBuild 时调用方自行加 [skip build] 前缀
  * @param {(repo: object) => Promise<void>} mutate 变更回调（repo.read/write/delete）
@@ -321,6 +573,17 @@ export async function applyChangesAndCommit(p) {
  */
 export async function commitAndPush(env, commitMessage, mutate) {
 	const cfg = resolveConfig(env);
+	const gh = cfg.remoteUrl ? parseGitHubOwnerRepo(cfg.remoteUrl) : null;
+	if (gh) {
+		try {
+			return await commitAndPushViaGitHubApi(gh, cfg, commitMessage, mutate);
+		} catch (err) {
+			if (err instanceof GitOpError) throw err;
+			const msg = err && err.message ? err.message : String(err);
+			throw new GitOpError(502, `GitHub API 操作失败：${msg}`);
+		}
+	}
+
 	// 每次事务独立内存 fs（零依赖实现，见 memory-fs-client.js）
 	const fs = createMemoryFsClient();
 	const dir = "/";

@@ -83,21 +83,34 @@ function makeFinalName(base, ext) {
 	return `${base ? `${base}-` : ""}${stamp}-${rand}.${ext}`;
 }
 
-function base64ToBytes(dataBase64) {
+function base64ToBytes(dataBase64, maxBytes) {
 	let raw = String(dataBase64 || "").trim();
 	const comma = raw.indexOf(",");
 	if (/^data:/i.test(raw) && comma !== -1) raw = raw.slice(comma + 1);
 	raw = raw.replace(/\s+/g, "");
-	if (!raw) return null;
+	if (!raw) return { error: "empty" };
+	// 解码前按 base64 长度先做上限拦阻，避免超大载荷在 Worker 内存里先 atob 再拒
+	if (maxBytes && Math.floor((raw.length * 3) / 4) > maxBytes + 3) {
+		return { error: "too_large" };
+	}
 	let bin;
 	try {
 		bin = atob(raw);
 	} catch {
-		return null;
+		return { error: "invalid" };
+	}
+	if (maxBytes && bin.length > maxBytes) {
+		return { error: "too_large" };
 	}
 	const bytes = new Uint8Array(bin.length);
 	for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-	return bytes;
+	return { bytes };
+}
+
+// public/images/uploads/xxx.webp → /images/uploads/xxx.webp（Astro 将 public/ 映射到站点根 /）
+function toPublicUrl(absPath) {
+	const stripped = String(absPath || "").replace(/^\/+/, "").replace(/^public(?=\/|$)/, "");
+	return stripped.startsWith("/") ? stripped : `/${stripped}`;
 }
 
 async function readConfig(context) {
@@ -135,20 +148,28 @@ export async function onRequestPost(context) {
 		);
 	}
 
-	const bytes = base64ToBytes(body?.dataBase64);
-	if (!bytes || bytes.length === 0) return badRequest("图片数据为空或 base64 解析失败");
-
-	const maxBytes = (Number(config.maxSizeMB) || 10) * 1024 * 1024;
-	if (bytes.length > maxBytes) {
-		return badRequest(`图片超过大小上限 ${config.maxSizeMB || 10}MB`);
+	const maxSizeMB = Number(config.maxSizeMB) || 10;
+	const maxBytes = maxSizeMB * 1024 * 1024;
+	const decoded = base64ToBytes(body?.dataBase64, maxBytes);
+	if (decoded.error === "too_large") {
+		return badRequest(`图片超过大小上限 ${maxSizeMB}MB`);
 	}
+	if (!decoded.bytes || decoded.bytes.length === 0) {
+		return badRequest("图片数据为空或 base64 解析失败");
+	}
+	const bytes = decoded.bytes;
 
 	const ext = resolveExt(body?.name, body?.mime);
 	if (!ext) {
 		return badRequest("不支持的图片格式（仅 png/jpg/webp/avif/gif/svg/bmp/ico）");
 	}
 
-	const repoDir = String(config.repoDir || "public/images/uploads/").replace(/^\/+|\/+$/g, "");
+	const repoDir = String(config.repoDir || "public/images/uploads/")
+		.replace(/\\/g, "/")
+		.replace(/^\/+|\/+$/g, "");
+	if ((repoDir !== "public" && !repoDir.startsWith("public/")) || repoDir.includes("..")) {
+		return badRequest("仓库图片目录配置无效（必须位于 public/ 下且不含 ..）");
+	}
 	const finalName = makeFinalName(sanitizeBaseName(body?.name), ext);
 	const absPath = `${repoDir}/${finalName}`;
 
@@ -159,7 +180,7 @@ export async function onRequestPost(context) {
 		return jsonResponse(
 			{
 				ok: true,
-				url: `/${absPath}`,
+				url: toPublicUrl(absPath),
 				key: absPath,
 				commit: result.commitOid,
 				branch: result.branch,
