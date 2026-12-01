@@ -1,6 +1,7 @@
 /**
  * GET /api/build/status
- * 读取 CNB 最近构建记录（main 分支 push 事件）。
+ * 读取仓库主分支最近构建记录（数据源由服务端配置：CNB / Cloudflare / GitHub Actions，
+ * 见 functions/_shared/cnb.js 的 BUILDS_SOURCE 注释；EdgeOne 变体仅 CNB）。
  */
 import { CnbError, getBuildLogs } from "../../_shared/cnb.js";
 import { requireAuth } from "../../_shared/requireAuth.js";

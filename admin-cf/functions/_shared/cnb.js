@@ -10,8 +10,9 @@
  *       CNB_TOKEN 此时 = GitHub PAT（与写通道同一个令牌）；CNB_REPO 无需配置。
  *
  * 构建记录的数据源可单独指定（BUILDS_SOURCE），与读通道目标解耦：
- *   - "auto"（缺省）：跟随 git 源 —— 无 GIT_REMOTE_URL 走 CNB 构建日志，GitHub 源走
- *       GitHub Actions runs（与历史行为一致）。
+ *   - "auto"（缺省）：跟随 git 源 —— 无 GIT_REMOTE_URL 走 CNB 构建日志；
+ *       GitHub 源在有 CF 凭据（CF_API_TOKEN + CF_ACCOUNT_ID）时读 Cloudflare 构建
+ *       （与 "cf" 同源逻辑），无 CF 凭据时回退 GitHub Actions runs（向后兼容，与历史行为一致）。
  *   - "cf"：读 Cloudflare 自己的构建/部署记录（需 CF_API_TOKEN + CF_ACCOUNT_ID）。
  *       配了 CF_PAGES_PROJECT → Pages 部署列表（含构建阶段状态）；
  *       否则配 CF_WORKER_NAME → 优先读 Workers Builds（Git 集成构建记录，含真实构建状态与提交信息），
@@ -345,6 +346,14 @@ function resolveBuildsSource(env) {
 	return "auto";
 }
 
+// CF 构建凭据齐备（CF_API_TOKEN + CF_ACCOUNT_ID）才算「有 CF 凭据」，缺任一项视为未配置。
+// 供 auto + GitHub 源判定：有则默认读 Cloudflare 构建，无则回退 GitHub Actions runs。
+function cfBuildsConfigured(env) {
+	return Boolean(
+		(env.CF_API_TOKEN || "").trim() && (env.CF_ACCOUNT_ID || "").trim(),
+	);
+}
+
 // 读 CF 失败响应里的 errors[0].message，避免把鉴权/权限/参数错全混成一句
 async function readCfErrorDetail(res) {
 	let msg = "";
@@ -625,9 +634,11 @@ export async function listMarkdownFiles(env, dir) {
 
 /**
  * 读取构建记录列表。数据源由 BUILDS_SOURCE 决定（auto 时跟随 git 源）：
- *   - cf  → Cloudflare Pages 部署 / Workers 部署（映射为前端字段）
- *   - cnb → CNB build/logs（EdgeOne 轨道）
- *   - 其他 → GitHub Actions runs（映射为前端字段）
+ *   - cf     → Cloudflare Pages 部署 / Workers 部署（映射为前端字段）
+ *   - cnb    → CNB build/logs（EdgeOne 轨道）
+ *   - github → GitHub Actions runs（显式指定，映射为前端字段）
+ *   - auto   → CNB 源走 CNB build/logs；GitHub 源在有 CF 凭据（CF_API_TOKEN + CF_ACCOUNT_ID）
+ *              时读 Cloudflare 构建（与 cf 同源逻辑），无 CF 凭据时回退 GitHub Actions runs
  * 返回 { data: [...], total }。
  */
 export async function getBuildLogs(env, opts = {}) {
@@ -665,6 +676,11 @@ export async function getBuildLogs(env, opts = {}) {
 			500,
 			"BUILDS_SOURCE=github 需要 GIT_REMOTE_URL 指向 GitHub 仓库（CNB_TOKEN 用作 GitHub PAT）",
 		);
+	}
+	if (source === "auto" && target.kind === "github" && cfBuildsConfigured(env)) {
+		// auto + GitHub 源 + 有 CF 凭据：默认读 Cloudflare 构建（而非 GitHub Actions）。
+		// CF 读取失败（403/404/无权限）不静默回退 GHA，按 cf 模式报清晰错误（避免掩盖配置错）。
+		return cfGetBuildLogs(env, opts);
 	}
 	return dispatch(target, (t) => githubGetBuildLogs(t, opts), (t) => cnbGetBuildLogs(t, opts));
 }

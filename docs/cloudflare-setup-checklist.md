@@ -52,7 +52,7 @@ Secrets**，分 **Environment Variable**（明文 Text）与 **Encrypted Key**�
 | CNB 仓库 | CNB 个人访问令牌（需 git push 写权限 + `repo-cnb-history:r` 读构建记录） | CNB 用户名 | `你的namespace/仓库名` | — |
 | GitHub 仓库 | GitHub PAT（Contents 读写） | GitHub 用户名 | `user/repo` | 明文变量 `GIT_REMOTE_URL=https://github.com/<user>/<repo>.git`（后台保存文章时写回 GitHub；读通道自动跟随） |
 
-> 若把 `BUILDS_SOURCE` 设为 `cf`，构建记录改由 Cloudflare API 读取，此时 `CNB_TOKEN`
+> 若把 `BUILDS_SOURCE` 设为 `cf`（或 `auto` 缺省 + 已配 CF 凭据），构建记录改由 Cloudflare API 读取，此时 `CNB_TOKEN`
 > 不再需要 `repo-cnb-history:r` 读权限（仅保留 git 写权限即可）。
 
 ### 可选（按需配置）
@@ -67,19 +67,19 @@ Secrets**，分 **Environment Variable**（明文 Text）与 **Encrypted Key**�
 | `FRIEND_APPLY_WEBHOOK` | Secret | 友链申请通知（未设时回退 `WECHAT_WORK_WEBHOOK`，均未设则跳过） |
 | `QINIU_ACCESS_KEY` | Secret | 图床（启用图片托管时必填） |
 | `QINIU_SECRET_KEY` | Secret | 图床（启用图片托管时必填） |
-| `BUILDS_SOURCE` | Text | 「构建记录」页数据源：`auto`（缺省，跟随 git 源）/ `cf` / `cnb`（同 `edgeone`）/ `github` |
-| `CF_ACCOUNT_ID` | Text | `BUILDS_SOURCE=cf` 时必填：Cloudflare 账号 ID |
-| `CF_API_TOKEN` | Secret | `BUILDS_SOURCE=cf` 时必填：API Token（Pages Read；或 Workers Builds Read + Workers Scripts Read） |
-| `CF_PAGES_PROJECT` | Text | `BUILDS_SOURCE=cf` 时二选一：Pages 项目名（优先，含构建阶段状态） |
-| `CF_WORKER_NAME` | Text | `BUILDS_SOURCE=cf` 时二选一：Worker 名（优先读 Workers Builds，无记录/无权限时回退部署列表） |
+| `BUILDS_SOURCE` | Text | 「构建记录」页数据源：`auto`（缺省，跟随 git 源；GitHub 源有 CF 凭据时读 Cloudflare）/ `cf` / `cnb`（同 `edgeone`）/ `github` |
+| `CF_ACCOUNT_ID` | Text | 读 Cloudflare 构建记录时必填：Cloudflare 账号 ID（即 `BUILDS_SOURCE=cf`，或 `auto` + GitHub 源读 CF） |
+| `CF_API_TOKEN` | Secret | 读 Cloudflare 构建记录时必填：API Token（Pages Read；或 Workers Builds Read + Workers Scripts Read） |
+| `CF_PAGES_PROJECT` | Text | 读 Cloudflare 构建记录时二选一：Pages 项目名（优先，含构建阶段状态） |
+| `CF_WORKER_NAME` | Text | 读 Cloudflare 构建记录时二选一：Worker 名（优先读 Workers Builds，无记录/无权限时回退部署列表） |
 | `CF_WORKER_TAG` | Text | 可选：Worker 的不可变 `tag`（`external_script_id`），缺省自动查 scripts 列表解析 |
 | `CNB_BUILDS_TOKEN` | Secret | git 源为 GitHub 且 `BUILDS_SOURCE=edgeone/cnb` 时必填：CNB 只读 Token（`repo-cnb-history:r`） |
 | `CNB_BUILDS_REPO` | Text | git 源为 GitHub 且 `BUILDS_SOURCE=edgeone/cnb` 时必填：CNB 仓库（`org/repo`） |
 | `CNB_BUILDS_BRANCH` | Text | 可选：CNB 构建分支，缺省复用 `CNB_BRANCH` / `main` |
 
-> **构建记录数据源**：默认 `auto` 跟随 git 源（CNB 仓库读 CNB 构建日志，GitHub 仓库读
-> GitHub Actions）。
-> - 只读 Cloudflare：设 `BUILDS_SOURCE=cf` 并配齐 `CF_ACCOUNT_ID` + `CF_API_TOKEN`，再给
+> **构建记录数据源**：默认 `auto` 跟随 git 源（CNB 仓库读 CNB 构建日志；GitHub 仓库在有 CF 凭据
+> （`CF_API_TOKEN` + `CF_ACCOUNT_ID`）时读 Cloudflare 构建记录，否则回退 GitHub Actions）。
+> - 只读 Cloudflare：设 `BUILDS_SOURCE=cf`（或保持 `auto` 并配齐 CF 凭据，见上）并配齐 `CF_ACCOUNT_ID` + `CF_API_TOKEN`，再给
 >   `CF_PAGES_PROJECT`（Pages 轨道）或 `CF_WORKER_NAME`（Workers 轨道，本仓库 Track C 用
 >   `firefly-hyde`；接入了 Workers Builds 时自动显示真实构建状态与提交，否则回退部署列表）。
 > - 只读 EdgeOne（CNB 流水线）：设 `BUILDS_SOURCE=edgeone`（同 `cnb`）。若同时把 git 源

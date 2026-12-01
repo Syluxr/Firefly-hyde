@@ -85,7 +85,7 @@ CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
 1. **Cloudflare Worker 级 secrets**（`npx wrangler secret put` 或控制台 Worker → Settings）：
    - `GIT_REMOTE_URL=https://github.com/<user>/<repo>.git`
    - `CNB_USERNAME=<GitHub 用户名>`、`CNB_TOKEN=<GitHub PAT（Contents 读写）>`（变量名为历史命名，此时语义是 GitHub 凭据）
-   - **读通道自动跟随** `GIT_REMOTE_URL`：文章列表/单篇正文/资料配置/构建记录（`functions/_shared/cnb.js`，CF 目标感知，手工维护不入生成）一并切到 GitHub，读写同源；未设 `GIT_REMOTE_URL` 时默认 CNB 行为不变（EdgeOne 版不受影响）。注意：读通道仅支持 CNB / GitHub，自托管 git 只支持写、读会报「读通道不支持该 git 源」。
+   - **读通道自动跟随** `GIT_REMOTE_URL`：文章列表/单篇正文/资料配置（`functions/_shared/cnb.js`，CF 目标感知，手工维护不入生成）一并切到 GitHub，读写同源；未设 `GIT_REMOTE_URL` 时默认 CNB 行为不变（EdgeOne 版不受影响）。注意：读通道仅支持 CNB / GitHub，自托管 git 只支持写、读会报「读通道不支持该 git 源」。构建记录数据源另由 `BUILDS_SOURCE` 单独选择（`auto` 下 GitHub 源在有 CF 凭据时默认读 Cloudflare，见下方「构建记录数据源」节）。
 2. **GitHub 仓库 CI**（本仓库已提供，Track C 部署）：
    - `.github/workflows/deploy-cf-workers.yml`：push main → `pnpm deploy:workers`（gen-functions → CF_WORKERS=1 构建 → 组装 admin-cf → KV 注入 → wrangler deploy）→ `pnpm verify-deploy-cf`；commit 带 `[skip build]`（后台存草稿）时自动跳过构建
    - `.github/workflows/friend-probe.yml`：每周一、三、六 08:17（CST，一周 3 次）探测友链 → 快照提交 main → 触发上面那条流水线
@@ -100,10 +100,15 @@ CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
 
 | `BUILDS_SOURCE` | 读取来源 | 需要的配置 |
 |---|---|---|
-| `auto`（缺省） | 跟随 git 源：无 `GIT_REMOTE_URL` → CNB 构建日志；GitHub 源 → GitHub Actions runs | 同 git 源配置 |
+| `auto`（缺省） | 跟随 git 源：无 `GIT_REMOTE_URL` → CNB 构建日志；GitHub 源 → 有 CF 凭据（`CF_API_TOKEN`+`CF_ACCOUNT_ID`）时读 Cloudflare 构建记录，否则回退 GitHub Actions runs | 同 git 源配置；读 Cloudflare 时需 `CF_API_TOKEN`+`CF_ACCOUNT_ID`（再加 `CF_PAGES_PROJECT` 或 `CF_WORKER_NAME`，见下节） |
 | `cf` | Cloudflare 自己的构建/部署记录 | `CF_ACCOUNT_ID` + `CF_API_TOKEN`，再加 `CF_PAGES_PROJECT`（Pages，优先）或 `CF_WORKER_NAME`（Workers） |
 | `cnb` / `edgeone` | 强制 CNB 构建日志（EdgeOne 轨道） | git 源为 CNB 时复用 `CNB_TOKEN`+`CNB_REPO`；git 源为 GitHub 时另配 `CNB_BUILDS_TOKEN`+`CNB_BUILDS_REPO` |
 | `github` | 强制 GitHub Actions runs | `GIT_REMOTE_URL` 指向 GitHub |
+
+**`auto` 缺省语义**：git 源为 GitHub 且 Worker 上配了 CF 凭据（`CF_API_TOKEN`+`CF_ACCOUNT_ID`）时，`auto`
+自动按 `cf` 的读取来源读 Cloudflare 构建记录（无需显式设 `BUILDS_SOURCE=cf`）；CF 读取失败（403/404 等）
+**不静默回退 GitHub Actions**，按 cf 模式报清晰错误（避免掩盖配置错）。需要强制 GHA 时显式设
+`BUILDS_SOURCE=github`。
 
 `BUILDS_SOURCE=cf` 的行为：
 
