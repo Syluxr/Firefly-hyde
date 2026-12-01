@@ -38,7 +38,7 @@ function readCookie(cookieHeader, name) {
 	if (!cookieHeader) return null;
 	for (const seg of cookieHeader.split(";")) {
 		const [k, ...v] = seg.trim().split("=");
-		if (k === name) return decodeURIComponent(v.join("="));
+		if (k === name) { const raw = v.join("="); try { return decodeURIComponent(raw); } catch { return raw; } }
 	}
 	return null;
 }
@@ -92,7 +92,7 @@ async function verifyJwt(token, secret) {
 	return payload;
 }
 async function requireAuth(context) {
-	const secret = context.env?.JWT_SECRET;
+	const secret = (context.env?.JWT_SECRET || "").trim();
 	if (!secret) return { ok: false, response: json({ error: "server_misconfigured" }, 500) };
 	const token = readCookie(context.request.headers.get("cookie"), SESSION_COOKIE);
 	if (!token) return { ok: false, response: unauthorized() };

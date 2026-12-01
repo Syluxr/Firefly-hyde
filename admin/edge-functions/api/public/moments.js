@@ -67,7 +67,7 @@ export async function onRequest(context) {
 
 	const kv = getKV();
 	if (!kv) {
-		return json({ error: "KV 未绑定" }, 500, cors);
+		return json({ moments: [], total: 0, months: [] }, 200, cors);
 	}
 
 	const url = new URL(context.request.url);
@@ -78,10 +78,8 @@ export async function onRequest(context) {
 	if (monthParam) {
 		items = await readMonth(kv, monthParam);
 	} else {
-		for (const month of idx.months) {
-			const arr = await readMonth(kv, month);
-			items = items.concat(arr);
-		}
+		const chunks = await Promise.all(idx.months.map((month) => readMonth(kv, month)));
+		items = chunks.flat();
 	}
 	items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 

@@ -97,8 +97,8 @@ CF_ORIGIN=https://<...>.workers.dev pnpm verify-deploy-cf
 
 ```bash
 node scripts/kv-sync.mjs <EDGEONE_ADMIN_ORIGIN> <USERNAME> '<PASSWORD>'
-# 生成 kv-export.json（key → JSON 字符串值）
-npx wrangler kv key bulk FIREFLY_KV --json kv-export.json --remote   # 参数以 wrangler kv --help 为准
+# 生成 kv-export.json（[{ "key": "...", "value": "<JSON 字符串值>" }, ...]，wrangler kv bulk put 格式）
+npx wrangler kv bulk put kv-export.json --binding FIREFLY_KV --remote
 ```
 
 覆盖 key：`announcements_all`、`quotes_all`、`devices_all`、`moments_idx` + `moments_<YYYYMM>`、`friends_all`、`friend_applications_all`、`site_flags`、`image_hosting_config`。

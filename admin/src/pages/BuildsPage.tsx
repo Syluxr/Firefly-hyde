@@ -209,7 +209,7 @@ export function BuildsPage() {
 				</div>
 
 				<Text type="tertiary" style={{ display: "block" }}>
-					CNB main 分支 push 事件的构建记录。有构建进行中时自动每 10
+					仓库主分支的 CI 构建记录（CNB / GitHub Actions）。有构建进行中时自动每 10
 					秒刷新一次。
 				</Text>
 			</div>
@@ -218,7 +218,7 @@ export function BuildsPage() {
 				<Empty
 					image={<div style={{ fontSize: 48 }}>⚠️</div>}
 					title="读取构建记录失败"
-					description={(error as Error)?.message || "请检查 CNB 配置或稍后重试"}
+					description={(error as Error)?.message || "请检查仓库构建配置或稍后重试"}
 				>
 					<Button onClick={() => refetch()}>重试</Button>
 				</Empty>

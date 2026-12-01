@@ -139,12 +139,19 @@ export function materializeWranglerConfig() {
 }
 
 /**
- * CI 幂等短路：Workers Builds 的 Build command 若已是 `pnpm build:workers`，产物已就位；
- * 此时 wrangler 的 build.command（见 wrangler.jsonc）会再跑一次本脚本，重复构建没有意义。
- * 仅在 CI（WORKERS_CI/CI）且产物完整时跳过；本地始终全量构建，避免掩盖陈旧产物。
+ * 幂等短路：
+ *   - CI（WORKERS_CI/CI）：Build command 若已是 `pnpm build:workers`，wrangler deploy 再次触发 build.command 时短路；
+ *   - 本地 deploy-workers（FIREFLY_WORKERS_PREBUILT=1）：刚执行完 buildWorkers() 后调 wrangler deploy，
+ *     避免 wrangler.jsonc 的 build.command 再全量跑第二遍构建。
+ * 仅当 dist/client 核心产物齐全时短路；独立运行 `pnpm build:workers` 时始终全量构建。
  */
 function alreadyBuilt() {
-	if (!(process.env.WORKERS_CI || process.env.CI)) return false;
+	const canShortCircuit = Boolean(
+		process.env.WORKERS_CI ||
+			process.env.CI ||
+			process.env.FIREFLY_WORKERS_PREBUILT === "1",
+	);
+	if (!canShortCircuit) return false;
 	const client = resolve(ROOT, "dist/client");
 	return (
 		existsSync(resolve(client, "build-info.json")) &&

@@ -19,7 +19,7 @@
  *      未提供该变量时部署仍成功，但后台 KV 功能（登录限流、说说/友链等）不可用。
  *   2. npx wrangler secret put <KEY> ...（ADMIN_USERNAME / ADMIN_PASSWORD_HASH / JWT_SECRET / CNB_* / ...）
  *   3. 如需 EdgeOne 存量数据：node admin-cf/scripts/kv-sync.mjs <EDGEONE_ADMIN_ORIGIN> <USER> '<PASS>'
- *      → npx wrangler kv key bulk FIREFLY_KV --json kv-export.json --remote
+ *      → npx wrangler kv bulk put kv-export.json --binding FIREFLY_KV --remote
  *
  * 构建部分（gen-functions → CF 构建 → 组装 → .assetsignore → 清理陈旧重定向）在
  * scripts/workers-build.mjs，与 build-workers.mjs 共用。
@@ -36,11 +36,16 @@ function log(msg) {
 const configPath = buildWorkers();
 
 // 2) 部署（wrangler 读仓库根 wrangler.jsonc：main 代码 + 静态资产 + KV 绑定一起上）
+//    传 FIREFLY_WORKERS_PREBUILT=1 避免 wrangler.jsonc 的 build.command 再重复构建一遍
 const deployCmd = configPath
 	? `pnpm exec wrangler deploy --config "${configPath}"`
 	: "pnpm exec wrangler deploy";
 log(`$ ${deployCmd}`);
-execSync(deployCmd, { cwd: ROOT, stdio: "inherit", env: process.env });
+execSync(deployCmd, {
+	cwd: ROOT,
+	stdio: "inherit",
+	env: { ...process.env, FIREFLY_WORKERS_PREBUILT: "1" },
+});
 log("完成：dist/client（含 Worker 入口 + Pages 兼容函数）已部署。");
 log("  后台地址：https://<worker>.<account-subdomain>.workers.dev/admin/");
 log(

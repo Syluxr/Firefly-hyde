@@ -53,22 +53,31 @@ async function hashKey(s) {
 }
 
 async function readFailState(kv, key) {
-	if (!kv) return { key, count: 0, windowStart: Date.now() };
-	const rec = await kv.get(key, { type: "json" });
 	const now = Date.now();
-	if (!rec || typeof rec !== "object") return { key, count: 0, windowStart: now };
-	const start = Number(rec.windowStart) || now;
-	if (now - start >= RL_WINDOW_MS) return { key, count: 0, windowStart: now };
-	return { key, count: Number(rec.count) || 0, windowStart: start };
+	if (!kv) return { key, count: 0, windowStart: now };
+	try {
+		const rec = await kv.get(key, { type: "json" });
+		if (!rec || typeof rec !== "object") return { key, count: 0, windowStart: now };
+		const start = Number(rec.windowStart) || now;
+		if (now - start >= RL_WINDOW_MS) return { key, count: 0, windowStart: now };
+		return { key, count: Number(rec.count) || 0, windowStart: start };
+	} catch {
+		// KV 短暂不可用时降级放行，避免锁死后台登录
+		return { key, count: 0, windowStart: now };
+	}
 }
 
 async function bumpFail(kv, state) {
 	if (!kv) return;
-	await kv.put(
-		state.key,
-		JSON.stringify({ count: (state.count || 0) + 1, windowStart: state.windowStart }),
-		{ expirationTtl: Math.ceil(RL_WINDOW_MS / 1000) },
-	);
+	try {
+		await kv.put(
+			state.key,
+			JSON.stringify({ count: (state.count || 0) + 1, windowStart: state.windowStart }),
+			{ expirationTtl: Math.ceil(RL_WINDOW_MS / 1000) },
+		);
+	} catch {
+		// 限流写入失败不影响错误响应
+	}
 }
 
 async function clearFail(kv, key) {
@@ -101,7 +110,7 @@ function timingSafeEqual(a, b) {
 
 // 校验密码：兼容 4 段 pbkdf2$iter$salt$hash 和 5 段 pbkdf2$sha256$iter$salt$hash
 async function verifyPassword(password, stored) {
-	const parts = String(stored).split("$");
+	const parts = String(stored || "").trim().split("$");
 	if (parts.length < 4 || parts[0] !== "pbkdf2") return false;
 
 	let iterations;
@@ -122,8 +131,15 @@ async function verifyPassword(password, stored) {
 
 	if (!Number.isFinite(iterations) || iterations < 1000) return false;
 
-	const salt = b64decode(saltB64);
-	const expected = b64decode(hashB64);
+	let salt;
+	let expected;
+	try {
+		salt = b64decode(saltB64);
+		expected = b64decode(hashB64);
+	} catch {
+		return false;
+	}
+	if (expected.length === 0) return false;
 
 	const key = await crypto.subtle.importKey(
 		"raw",
@@ -142,28 +158,33 @@ async function verifyPassword(password, stored) {
 	return timingSafeEqual(actual, expected);
 }
 
-function buildSessionCookie(token) {
-	return [
+function buildSessionCookie(token, isHttps) {
+	const parts = [
 		`${SESSION_COOKIE}=${encodeURIComponent(token)}`,
 		"Path=/",
 		`Max-Age=${DEFAULT_MAX_AGE}`,
 		"HttpOnly",
-		"Secure",
-		"SameSite=Strict",
-	].join("; ");
+	];
+	if (isHttps) parts.push("Secure");
+	parts.push("SameSite=Strict");
+	return parts.join("; ");
 }
 
 function json(body, status = 200, extraHeaders = {}) {
 	return new Response(JSON.stringify(body), {
 		status,
-		headers: { "content-type": "application/json; charset=utf-8", ...extraHeaders },
+		headers: {
+			"content-type": "application/json; charset=utf-8",
+			"cache-control": "no-store",
+			...extraHeaders,
+		},
 	});
 }
 
 export async function onRequest(context) {
 	const { request, env } = context;
 	if (request.method !== "POST") {
-		return json({ error: "method_not_allowed" }, 405);
+		return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
 	}
 
 	let body;
@@ -173,21 +194,22 @@ export async function onRequest(context) {
 		return json({ error: "请求体解析失败" }, 400);
 	}
 
-	const username = body?.username?.trim();
-	const password = body?.password;
+	const username = typeof body?.username === "string" ? body.username.trim() : "";
+	const password = typeof body?.password === "string" ? body.password : "";
 	if (!username || !password) {
 		return json({ error: "用户名和密码必填" }, 400);
 	}
 
-	const expectedUsername = env.ADMIN_USERNAME;
-	const passwordHash = env.ADMIN_PASSWORD_HASH;
-	const jwtSecret = env.JWT_SECRET;
+	const expectedUsername = (env.ADMIN_USERNAME || "").trim();
+	const passwordHash = (env.ADMIN_PASSWORD_HASH || "").trim();
+	const jwtSecret = (env.JWT_SECRET || "").trim();
 
 	if (!expectedUsername || !passwordHash || !jwtSecret) {
 		return json({ error: "服务器缺少认证配置" }, 500);
 	}
 
-	const usernameOk = username === expectedUsername;
+	const enc = new TextEncoder();
+	const usernameOk = timingSafeEqual(enc.encode(username), enc.encode(expectedUsername));
 
 	// 限流键：IP + 用户名（用户名归一化，避免大小写变体绕过）
 	const kv = env.FIREFLY_KV;
@@ -212,6 +234,7 @@ export async function onRequest(context) {
 	await clearFail(kv, rlKey);
 
 	const token = await signJwt({ sub: username }, jwtSecret);
+	const isHttps = new URL(request.url).protocol === "https:";
 
-	return json({ ok: true, username }, 200, { "Set-Cookie": buildSessionCookie(token) });
+	return json({ ok: true, username }, 200, { "Set-Cookie": buildSessionCookie(token, isHttps) });
 }

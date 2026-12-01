@@ -115,7 +115,7 @@ function ImageHostingTab() {
 	return (
 		<div style={{ maxWidth: 560 }}>
 			<Text type="tertiary">
-				密钥（AccessKey / SecretKey）不在此配置，只存于 EdgeOne 环境变量
+				密钥（AccessKey / SecretKey）不在此配置，只存于部署平台环境变量（EdgeOne / Cloudflare）
 				QINIU_ACCESS_KEY / QINIU_SECRET_KEY，变更密钥需在控制台修改后重新部署。
 			</Text>
 

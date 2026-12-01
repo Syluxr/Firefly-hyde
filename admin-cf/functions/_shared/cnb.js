@@ -27,10 +27,12 @@ export class CnbError extends Error {
 
 // ---------- 目标解析 ----------
 
-// 从 GIT_REMOTE_URL 解析 GitHub owner/repo（支持 https / ssh / 带 .git 后缀）
+// 从 GIT_REMOTE_URL 解析 GitHub owner/repo（支持 https / ssh / 带 .git 后缀 / 尾部斜杠）
 function parseGitHubOwnerRepo(url) {
-	const m = /github\.com[/:]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i.exec(url || "");
-	return m ? { owner: m[1], repo: m[2] } : null;
+	const m = /github\.com[/:]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i.exec((url || "").trim());
+	if (!m) return null;
+	const repo = m[2].replace(/\.git$/i, "");
+	return repo ? { owner: m[1], repo } : null;
 }
 
 /**
@@ -41,39 +43,52 @@ function parseGitHubOwnerRepo(url) {
  * CNB 目标缺配置时按原行为抛 CnbError(500)。
  */
 function resolveTarget(env) {
-	const remote = env.GIT_REMOTE_URL;
+	const remote = (env.GIT_REMOTE_URL || "").trim();
+	const branch = (env.CNB_BRANCH || "").trim() || "main";
+	const token = (env.CNB_TOKEN || "").trim();
 	if (remote) {
 		const gh = parseGitHubOwnerRepo(remote);
 		if (gh) {
 			return {
 				kind: "github",
 				...gh,
-				branch: env.CNB_BRANCH || "main",
-				token: env.CNB_TOKEN, // 与写通道同一个 GitHub PAT
+				branch,
+				token, // 与写通道同一个 GitHub PAT
 			};
 		}
 		return { kind: "unsupported", remote };
 	}
-	const token = env.CNB_TOKEN;
-	const repo = env.CNB_REPO;
+	const repo = (env.CNB_REPO || "").trim();
 	if (!token || !repo) {
 		throw new CnbError(500, "服务器缺少 CNB_TOKEN / CNB_REPO 配置");
 	}
-	return { kind: "cnb", token, repo, branch: env.CNB_BRANCH || "main" };
+	return { kind: "cnb", token, repo, branch };
 }
 
-// 对路径的每一段做 encode，保留斜杠分隔（文件名可能含空格、中文）
+// 对路径的每一段做 encode，保留斜杠分隔（文件名可能含空格、中文），并去掉多余首尾斜杠
 function encodePath(path) {
-	return path
+	return String(path || "")
+		.replace(/^\/+|\/+$/g, "")
 		.split("/")
+		.filter(Boolean)
 		.map((seg) => encodeURIComponent(seg))
 		.join("/");
+}
+
+const UPSTREAM_TIMEOUT_MS = 15_000;
+
+function fetchWithTimeout(url, init = {}) {
+	const signal =
+		typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+			? AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+			: undefined;
+	return fetch(url, signal ? { ...init, signal } : init);
 }
 
 // ---------- CNB 实现（默认，原样保留） ----------
 
 async function cnbFetch(target, url, accept) {
-	return fetch(url, {
+	return fetchWithTimeout(url, {
 		headers: {
 			Authorization: `Bearer ${target.token}`,
 			Accept: accept,
@@ -140,14 +155,44 @@ async function cnbGetBuildLogs(target, opts = {}) {
 
 // ---------- GitHub 实现（GIT_REMOTE_URL 指向 github.com 时启用） ----------
 
+// GitHub REST API 强制要求 User-Agent；Cloudflare Workers 的 fetch 默认不带该头，缺失会直接 403
+const GITHUB_USER_AGENT = "firefly-hyde-admin-cf";
+
 function ghHeaders(target, accept = "application/vnd.github+json") {
-	const headers = { Accept: accept, "X-GitHub-Api-Version": "2022-11-28" };
+	const headers = {
+		Accept: accept,
+		"User-Agent": GITHUB_USER_AGENT,
+		"X-GitHub-Api-Version": "2022-11-28",
+	};
 	if (target.token) headers.Authorization = `Bearer ${target.token}`;
 	return headers;
 }
 
 async function ghFetch(target, url, accept) {
-	return fetch(url, { headers: ghHeaders(target, accept) });
+	return fetchWithTimeout(url, { headers: ghHeaders(target, accept) });
+}
+
+// 从 GitHub 失败响应提取精简原因，避免把权限/鉴权/限流全部混成同一句提示
+async function readGhErrorDetail(res) {
+	const remaining = res.headers?.get?.("x-ratelimit-remaining");
+	let msg = "";
+	try {
+		const text = await res.text();
+		if (text) {
+			try {
+				const parsed = JSON.parse(text);
+				if (typeof parsed?.message === "string") msg = parsed.message;
+			} catch {
+				msg = text.slice(0, 160).replace(/\s+/g, " ").trim();
+			}
+		}
+	} catch {
+		// 忽略响应体读取失败
+	}
+	const parts = [String(res.status)];
+	if (remaining === "0") parts.push("GitHub API 限流");
+	if (msg) parts.push(msg);
+	return parts.join("，");
 }
 
 async function githubGetContents(target, path) {
@@ -159,7 +204,8 @@ async function githubGetContents(target, path) {
 		throw new CnbError(404, `路径不存在：${path}`);
 	}
 	if (!res.ok) {
-		throw new CnbError(res.status, `读取目录失败：${path}（${res.status}）`);
+		const detail = await readGhErrorDetail(res);
+		throw new CnbError(res.status, `读取目录失败：${path}（${detail}）`);
 	}
 	const body = await res.json();
 	if (Array.isArray(body)) {
@@ -184,14 +230,8 @@ async function githubGetRaw(target, path) {
 		throw new CnbError(404, `文件不存在：${path}`);
 	}
 	if (!res.ok) {
-		// 403 且 X-RateLimit-Remaining=0 多为匿名限流；提示配 CNB_TOKEN(GitHub PAT)
-		if (res.status === 403 || res.status === 429) {
-			throw new CnbError(
-				res.status,
-				`读取文件失败：${path}（${res.status}，疑似 GitHub API 限流，请配置 CNB_TOKEN 为有权限的 GitHub PAT）`,
-			);
-		}
-		throw new CnbError(res.status, `读取文件失败：${path}（${res.status}）`);
+		const detail = await readGhErrorDetail(res);
+		throw new CnbError(res.status, `读取文件失败：${path}（${detail}）`);
 	}
 	return await res.text();
 }
@@ -206,7 +246,8 @@ async function githubListMarkdownFiles(target, dir) {
 		throw new CnbError(404, `路径不存在：${dir}`);
 	}
 	if (!res.ok) {
-		throw new CnbError(res.status, `读取仓库树失败（${res.status}）`);
+		const detail = await readGhErrorDetail(res);
+		throw new CnbError(res.status, `读取仓库树失败（${detail}）`);
 	}
 	const data = await res.json();
 	if (data.truncated) {
@@ -234,7 +275,8 @@ async function githubGetBuildLogs(target, opts = {}) {
 	)}&per_page=${fetchSize}`;
 	const res = await ghFetch(target, url);
 	if (!res.ok) {
-		throw new CnbError(res.status, `读取构建记录失败（${res.status}）`);
+		const detail = await readGhErrorDetail(res);
+		throw new CnbError(res.status, `读取构建记录失败（${detail}）`);
 	}
 	const data = await res.json();
 	const builds = (data.workflow_runs ?? [])
@@ -245,11 +287,15 @@ async function githubGetBuildLogs(target, opts = {}) {
 				r.status === "queued" ||
 				r.status === "in_progress" ||
 				r.status === "waiting" ||
+				r.status === "requested" ||
+				r.status === "pending" ||
 				r.status === "created"
 					? "pending"
 					: r.conclusion === "success" || r.conclusion === "neutral"
 						? "success"
-						: r.conclusion === "failure"
+						: r.conclusion === "failure" ||
+								r.conclusion === "timed_out" ||
+								r.conclusion === "action_required"
 							? "error"
 							: "cancel";
 			const start = Date.parse(r.run_started_at || r.created_at || "");

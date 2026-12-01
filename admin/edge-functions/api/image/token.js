@@ -154,7 +154,8 @@ function buildKey(prefix, filename) {
 	const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
 	const rand = crypto.getRandomValues(new Uint8Array(8));
 	const hex = [...rand].map((b) => b.toString(16).padStart(2, "0")).join("");
-	return `${prefix}${yyyy}/${mm}/${hex}.${ext}`;
+	const cleanPrefix = prefix && !prefix.endsWith("/") ? `${prefix}/` : prefix;
+	return `${cleanPrefix}${yyyy}/${mm}/${hex}.${ext}`;
 }
 
 export async function onRequestPost(context) {

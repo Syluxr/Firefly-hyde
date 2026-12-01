@@ -44,7 +44,7 @@ function readCookie(cookieHeader, name) {
 	if (!cookieHeader) return null;
 	for (const seg of cookieHeader.split(";")) {
 		const [k, ...v] = seg.trim().split("=");
-		if (k === name) return decodeURIComponent(v.join("="));
+		if (k === name) { const raw = v.join("="); try { return decodeURIComponent(raw); } catch { return raw; } }
 	}
 	return null;
 }
@@ -100,7 +100,7 @@ async function verifyJwt(token, secret) {
 	return payload;
 }
 async function requireAuth(context) {
-	const secret = context.env?.JWT_SECRET;
+	const secret = (context.env?.JWT_SECRET || "").trim();
 	if (!secret) return { ok: false, response: json({ error: "server_misconfigured" }, 500) };
 	const token = readCookie(context.request.headers.get("cookie"), SESSION_COOKIE);
 	if (!token) return { ok: false, response: unauthorized() };
@@ -182,11 +182,9 @@ async function handleGet(context, kv) {
 	if (monthParam) {
 		items = await readMonth(kv, monthParam);
 	} else {
-		// 无 month：合并所有月份分片（管理端数据量可控，全量读回）
-		for (const month of idx.months) {
-			const arr = await readMonth(kv, month);
-			items = items.concat(arr);
-		}
+		// 无 month：并行拉取所有月份分片合并（比串行快一个量级）
+		const chunks = await Promise.all(idx.months.map((month) => readMonth(kv, month)));
+		items = chunks.flat();
 	}
 	// 按 date 倒序
 	items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());

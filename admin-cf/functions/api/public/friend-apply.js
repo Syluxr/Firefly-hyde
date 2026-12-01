@@ -136,7 +136,7 @@ async function bumpRateLimit(kv, state) {
 		count: (state.count || 0) + 1,
 		windowStart: state.windowStart || state.now,
 	};
-	await kv.put(state.key, JSON.stringify(next));
+	await kv.put(state.key, JSON.stringify(next), { expirationTtl: Math.ceil(RL_WINDOW_MS / 1000) });
 }
 
 // 读请求体为 UTF-8 文本再 JSON.parse。部分 Edge 运行时对 request.json()
@@ -304,11 +304,14 @@ export async function onRequest(context) {
 	// 写库成功后再占限流配额（去重/校验失败不计数）
 	await bumpRateLimit(kv, rlState);
 
-	// 通知失败不影响申请成功
-	try {
-		await sendWecomNotify(context, app);
-	} catch (err) {
+	// 通知失败不影响申请成功；优先走 waitUntil 异步发送，避免阻塞响应
+	const notifyTask = sendWecomNotify(context, app).catch((err) => {
 		console.error("notify wrapper:", err);
+	});
+	if (typeof context.waitUntil === "function") {
+		context.waitUntil(notifyTask);
+	} else {
+		await notifyTask;
 	}
 
 	return json({ ok: true, id: app.id }, 201, cors);

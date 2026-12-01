@@ -128,7 +128,7 @@ export function createMemoryFsClient() {
 		async readdir(p, opts) {
 			const np = normalize(p);
 			if (!isDir(np)) throw makeError("ENOENT", `ENOENT: no such file or directory, scandir '${np}'`);
-			const prefix = np === "/" ? "" : np + "/";
+			const prefix = np === "/" ? "/" : np + "/";
 			const names = new Set();
 			for (const d of dirs) {
 				if (d !== np && d.startsWith(prefix) && !d.slice(prefix.length).includes("/")) {
@@ -173,16 +173,16 @@ export function createMemoryFsClient() {
 		async rmdir(p, opts) {
 			const np = normalize(p);
 			if (!isDir(np)) throw makeError("ENOENT", `ENOENT: no such file or directory, rmdir '${np}'`);
-			const prefix = np === "/" ? "" : np + "/";
+			const prefix = np === "/" ? "/" : np + "/";
 			if (opts?.recursive) {
-				for (const d of [...dirs]) if (d === np || d.startsWith(prefix)) dirs.delete(d);
+				for (const d of [...dirs]) if (d !== "/" && (d === np || d.startsWith(prefix))) dirs.delete(d);
 				for (const f of [...files.keys()]) if (f.startsWith(prefix)) files.delete(f);
 				return;
 			}
 			const occupied =
 				[...dirs, ...files.keys()].some((x) => x !== np && x.startsWith(prefix));
 			if (occupied) throw makeError("ENOTEMPTY", `ENOTEMPTY: directory not empty, rmdir '${np}'`);
-			dirs.delete(np);
+			if (np !== "/") dirs.delete(np);
 		},
 
 		async stat(p) {

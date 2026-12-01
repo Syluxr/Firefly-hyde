@@ -21,6 +21,21 @@ import {
 } from "../../_shared/response.js";
 
 const BLOG_DIR = "src/content/posts";
+// 并发上限：与 Cloudflare Workers 单请求 6 并发出站连接上限对齐，避免大批文章时连接排队超时
+const FETCH_CONCURRENCY = 6;
+
+async function mapLimit(items, limit, fn) {
+	const results = new Array(items.length);
+	let next = 0;
+	async function worker() {
+		while (next < items.length) {
+			const i = next++;
+			results[i] = await fn(items[i], i);
+		}
+	}
+	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+	return results;
+}
 
 export async function onRequestGet(context) {
 	const auth = await requireAuth(context);
@@ -29,32 +44,30 @@ export async function onRequestGet(context) {
 	try {
 		const absPaths = await listMarkdownFiles(context.env, BLOG_DIR);
 
-		const items = await Promise.all(
-			absPaths.map(async (absPath) => {
-				try {
-					const raw = await getRaw(context.env, absPath);
-					const { frontmatter, body } = parsePost(raw);
-					const relPath = absPath.startsWith(`${BLOG_DIR}/`)
-						? absPath.slice(BLOG_DIR.length + 1)
-						: absPath;
-					return {
-						path: relPath,
-						title: frontmatter.title || relPath,
-						published: frontmatter.published || "",
-						updated: frontmatter.updated,
-						draft: frontmatter.draft === true,
-						pinned: frontmatter.pinned === true,
-						category: frontmatter.category || "",
-						tags: Array.isArray(frontmatter.tags) ? frontmatter.tags : [],
-						description: frontmatter.description || "",
-						excerpt: frontmatter.description || extractExcerpt(body),
-						image: frontmatter.image || "",
-					};
-				} catch {
-					return null;
-				}
-			}),
-		);
+		const items = await mapLimit(absPaths, FETCH_CONCURRENCY, async (absPath) => {
+			try {
+				const raw = await getRaw(context.env, absPath);
+				const { frontmatter, body } = parsePost(raw);
+				const relPath = absPath.startsWith(`${BLOG_DIR}/`)
+					? absPath.slice(BLOG_DIR.length + 1)
+					: absPath;
+				return {
+					path: relPath,
+					title: frontmatter.title || relPath,
+					published: frontmatter.published || "",
+					updated: frontmatter.updated,
+					draft: frontmatter.draft === true,
+					pinned: frontmatter.pinned === true,
+					category: frontmatter.category || "",
+					tags: Array.isArray(frontmatter.tags) ? frontmatter.tags : [],
+					description: frontmatter.description || "",
+					excerpt: frontmatter.description || extractExcerpt(body),
+					image: frontmatter.image || "",
+				};
+			} catch {
+				return null;
+			}
+		});
 
 		const posts = items.filter((it) => it !== null);
 		posts.sort((a, b) => {
@@ -94,10 +107,9 @@ export async function onRequestPost(context) {
 	}
 
 	try {
-		// 先在 CNB raw 上扫一遍草稿列表（clone 前可知有无、可写 commit 摘要）
+		// 先在读通道并行扫一遍草稿列表（有界并发，避免串行拉取超时）
 		const absPaths = await listMarkdownFiles(context.env, BLOG_DIR);
-		const draftMetas = [];
-		for (const absPath of absPaths) {
+		const draftResults = await mapLimit(absPaths, FETCH_CONCURRENCY, async (absPath) => {
 			try {
 				const raw = await getRaw(context.env, absPath);
 				const { frontmatter } = parsePost(raw);
@@ -105,15 +117,17 @@ export async function onRequestPost(context) {
 					const relPath = absPath.startsWith(`${BLOG_DIR}/`)
 						? absPath.slice(BLOG_DIR.length + 1)
 						: absPath;
-					draftMetas.push({
+					return {
 						path: relPath,
 						title: frontmatter.title || relPath,
-					});
+					};
 				}
 			} catch {
 				// 单篇读失败跳过，避免整批失败
 			}
-		}
+			return null;
+		});
+		const draftMetas = draftResults.filter((it) => it !== null);
 
 		if (draftMetas.length === 0) {
 			return jsonResponse(

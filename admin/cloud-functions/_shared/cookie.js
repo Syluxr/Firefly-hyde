@@ -12,7 +12,12 @@ export function getCookie(cookieHeader, name) {
 		const [rawKey, ...rest] = part.split("=");
 		const key = rawKey?.trim();
 		if (key === name) {
-			return decodeURIComponent(rest.join("=").trim());
+			const raw = rest.join("=").trim();
+			try {
+				return decodeURIComponent(raw);
+			} catch {
+				return raw;
+			}
 		}
 	}
 	return null;

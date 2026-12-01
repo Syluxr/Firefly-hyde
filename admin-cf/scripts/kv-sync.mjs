@@ -12,18 +12,17 @@
  *   quotes_all        （GET /api/quotes → .quotes）
  *   devices_all       （GET /api/devices → .devices）
  *   moments_idx + moments_<YYYYMM>（GET /api/moments → .moments 按月 UTC 重分组）
- *   friends_all       （GET /api/public/friends → .friends，公开端点）
+ *   friends_all       （优先 GET /api/friends 保留禁用友链；旧版 404 时回退 GET /api/public/friends）
  *   friend_applications_all（GET /api/friend-applications → .applications）
- *   site_flags        （GET /api/site-flags → .config）
- *   image_hosting_config（GET /api/image/config → .config）
+ *   site_flags        （GET /api/site-flags → 顶层配置对象）
+ *   image_hosting_config（GET /api/image/config → 顶层配置对象）
  *
  * 用法（在 admin-cf/ 下，Node 22+，无第三方依赖）：
  *   node scripts/kv-sync.mjs <EDGEONE_ORIGIN> <USERNAME> <PASSWORD> [--dry-run]
  *   例：node scripts/kv-sync.mjs https://admin.example.com zane '<PASSWORD>'
- * 产物：kv-export.json（{ "<key>": "<JSON 字符串值>" }，CF KV value 为字符串）
- * 导入：npx wrangler kv key bulk FIREFLY_KV --namespace-id <NS_ID> --json kv-export.json --remote
- *       （wrangler 4.x 的 bulk import 子命令/参数以 `npx wrangler kv --help` 为准；
- *        也可在 CF 控制台逐 key 粘贴）
+ * 产物：kv-export.json（[{ "key": "<key>", "value": "<JSON 字符串值>" }, ...]，wrangler kv bulk put 标准格式）
+ * 导入：npx wrangler kv bulk put kv-export.json --binding FIREFLY_KV --remote
+ *       （或显式指定 --namespace-id <NS_ID>；也可在 CF 控制台逐 key 粘贴）
  */
 
 const { resolve } = await import("node:path"); // 顶部统一（下方 main 使用 resolve）
@@ -132,23 +131,40 @@ async function main() {
 	out["moments_idx"] = JSON.stringify({ months, total: moments.length });
 	console.log(`[kv-sync] moments：${moments.length} 条 / ${months.length} 个月桶 + moments_idx`);
 
-	// friends（公开端点）
-	const friendsData = await api("GET", "/api/public/friends");
+	// friends：优先管理端 /api/friends（保留已禁用友链），旧版未恢复该端点时回退 /api/public/friends
+	let friendsData;
+	try {
+		friendsData = await api("GET", "/api/friends");
+	} catch (err) {
+		console.warn(`[kv-sync] /api/friends 不可用（${err.message}），回退 /api/public/friends`);
+		friendsData = await api("GET", "/api/public/friends");
+	}
 	out["friends_all"] = JSON.stringify(friendsData?.friends ?? []);
 	console.log(`[kv-sync] friends：${(friendsData?.friends ?? []).length} 条 → friends_all`);
 
-	// 配置类
+	// 配置类：GET /api/site-flags 与 GET /api/image/config 直接返回顶层配置对象（兼容可能包一层 .config）
 	const flagsData = await api("GET", "/api/site-flags");
-	out["site_flags"] = JSON.stringify(flagsData?.config ?? {});
-	console.log(`[kv-sync] site-flags：${Object.keys(flagsData?.config ?? {}).length} 个键 → site_flags`);
+	const flagsObj =
+		flagsData && typeof flagsData === "object" && !Array.isArray(flagsData)
+			? (flagsData.config ?? flagsData)
+			: {};
+	out["site_flags"] = JSON.stringify(flagsObj);
+	console.log(`[kv-sync] site-flags：${Object.keys(flagsObj).length} 个键 → site_flags`);
 
 	const imageCfgData = await api("GET", "/api/image/config");
-	out["image_hosting_config"] = JSON.stringify(imageCfgData?.config ?? {});
-	console.log(`[kv-sync] image-hosting：${Object.keys(imageCfgData?.config ?? {}).length} 个键 → image_hosting_config`);
+	const imageCfgObj =
+		imageCfgData && typeof imageCfgData === "object" && !Array.isArray(imageCfgData)
+			? (imageCfgData.config ?? imageCfgData)
+			: {};
+	out["image_hosting_config"] = JSON.stringify(imageCfgObj);
+	console.log(`[kv-sync] image-hosting：${Object.keys(imageCfgObj).length} 个键 → image_hosting_config`);
+
+	// wrangler kv bulk put 要求数组格式：[{ key, value }, ...]
+	const bulkEntries = Object.entries(out).map(([key, value]) => ({ key, value }));
 
 	const lines = [
-		`[kv-sync] 导出 ${Object.keys(out).length} 个 key：`,
-		...Object.keys(out).map((k) => `  - ${k}（${out[k].length} 字节）`),
+		`[kv-sync] 导出 ${bulkEntries.length} 个 key：`,
+		...bulkEntries.map(({ key, value }) => `  - ${key}（${value.length} 字节）`),
 	];
 	if (DRY) {
 		console.log(lines.join("\n"));
@@ -157,10 +173,10 @@ async function main() {
 	}
 	const { writeFile } = await import("node:fs/promises");
 	const outPath = resolve(process.cwd(), OUT);
-	await writeFile(outPath, JSON.stringify(out, null, 2), "utf8");
+	await writeFile(outPath, JSON.stringify(bulkEntries, null, 2), "utf8");
 	console.log(lines.join("\n"));
 	console.log(`[kv-sync] 已写 ${outPath}`);
-	console.log(`[kv-sync] 下一步：npx wrangler kv key bulk FIREFLY_KV --json ${OUT} --remote（参数以 wrangler kv --help 为准）`);
+	console.log(`[kv-sync] 下一步：npx wrangler kv bulk put ${OUT} --binding FIREFLY_KV --remote`);
 }
 
 main().catch((err) => {

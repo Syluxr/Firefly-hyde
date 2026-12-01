@@ -44,7 +44,7 @@ export async function onRequest(context) {
 
 	const kv = getKV(context);
 	if (!kv) {
-		return json({ error: "KV 未绑定" }, 500, cors);
+		return json({ announcements: [], total: 0 }, 200, cors);
 	}
 
 	const arr = await kv.get(DATA_KEY, { type: "json" });

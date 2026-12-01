@@ -89,8 +89,8 @@ Secrets**，分 **Environment Variable**（明文 Text）与 **Encrypted Key**�
 ```bash
 cd admin-cf
 node scripts/kv-sync.mjs <EDGEONE_ADMIN_ORIGIN> <USERNAME> '<PASSWORD>'
-# 生成 kv-export.json（key → JSON 字符串值）
-npx wrangler kv key bulk FIREFLY_KV --json kv-export.json --remote
+# 生成 kv-export.json（[{ "key": "...", "value": "<JSON 字符串值>" }, ...]）
+npx wrangler kv bulk put kv-export.json --binding FIREFLY_KV --remote
 ```
 
 覆盖 key：`announcements_all`、`quotes_all`、`devices_all`、`moments_idx` +

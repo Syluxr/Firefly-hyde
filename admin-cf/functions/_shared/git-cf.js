@@ -30,11 +30,22 @@ import { createMemoryFsClient } from "./memory-fs-client.js";
 
 const CNB_HOST = "https://cnb.cool";
 
+function normalizeRemoteUrl(raw) {
+	const trimmed = (raw || "").trim();
+	if (!trimmed) return "";
+	// isomorphic-git/http/web 仅支持 http/https；若配置成 SSH 形态（git@github.com:owner/repo.git）自动转 HTTPS
+	const sshGh = /^git@github\.com:([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i.exec(trimmed);
+	if (sshGh) return `https://github.com/${sshGh[1]}/${sshGh[2]}.git`;
+	return trimmed;
+}
+
 function resolveConfig(env) {
-	const token = env.CNB_TOKEN;
-	const username = env.CNB_USERNAME;
-	const repo = env.CNB_REPO;
-	const remoteUrl = env.GIT_REMOTE_URL; // 可选覆盖：本地 Spike / 自托管 git
+	const token = (env.CNB_TOKEN || "").trim();
+	const remoteUrl = normalizeRemoteUrl(env.GIT_REMOTE_URL); // 可选覆盖：GitHub / 本地 Spike / 自托管 git
+	const username =
+		(env.CNB_USERNAME || "").trim() ||
+		(remoteUrl && /github\.com/i.test(remoteUrl) ? "x-access-token" : "");
+	const repo = (env.CNB_REPO || "").trim();
 	if ((!token || !username) && !remoteUrl) {
 		throw new GitOpError(500, "服务器缺少 CNB_TOKEN / CNB_USERNAME 配置（或 GIT_REMOTE_URL）");
 	}
@@ -46,9 +57,9 @@ function resolveConfig(env) {
 		username,
 		repo,
 		remoteUrl,
-		branch: env.CNB_BRANCH || "main",
-		authorName: env.GIT_AUTHOR_NAME || "Firefly Admin",
-		authorEmail: env.GIT_AUTHOR_EMAIL || "admin@firefly.local",
+		branch: (env.CNB_BRANCH || "").trim() || "main",
+		authorName: (env.GIT_AUTHOR_NAME || "").trim() || "Firefly Admin",
+		authorEmail: (env.GIT_AUTHOR_EMAIL || "").trim() || "admin@firefly.local",
 	};
 }
 
@@ -157,16 +168,21 @@ export async function applyChangesAndCommit(p) {
 		return listingCache.get(treeOid);
 	};
 
-	// 子目录 oid 解析：从父目录的直接子列表里找
+	// 子目录 oid 解析：从父目录的直接子列表里找；HEAD 中尚不存在的新目录返回 null（允许新建多层子目录）
 	const oidOfDir = async (d) => {
 		if (dirOid.has(d)) return dirOid.get(d);
 		const parent = d.includes("/") ? d.slice(0, d.lastIndexOf("/")) : "";
 		const name = d.slice(d.lastIndexOf("/") + 1);
-		const entries = await directChildrenOf(await oidOfDir(parent));
+		const parentOid = await oidOfDir(parent);
+		if (!parentOid) {
+			dirOid.set(d, null);
+			return null;
+		}
+		const entries = await directChildrenOf(parentOid);
 		const hit = entries.find((e) => e.path === name && e.type === "tree");
-		if (!hit) throw new GitOpError(500, `git: 目录不存在：${d}`);
-		dirOid.set(d, hit.oid);
-		return hit.oid;
+		const oid = hit ? hit.oid : null;
+		dirOid.set(d, oid);
+		return oid;
 	};
 
 	// 2) 变更收集（门面；read 走 HEAD 对象库）
@@ -196,19 +212,23 @@ export async function applyChangesAndCommit(p) {
 			affectedDirs.add(prefix);
 		}
 	}
-	const dirs = [...affectedDirs].sort((a, b) => b.length - a.length);
+	const dirDepth = (p) => (p === "" ? 0 : p.split("/").length);
+	const dirs = [...affectedDirs].sort((a, b) => dirDepth(b) - dirDepth(a) || b.localeCompare(a));
 
 	// 5) 自底向上重建目录树
-	// 注意：父链上每个目录都要重建（不能按「本目录有无直接文件变更」跳过）——
-	// 嵌套目录变更时，中间目录需把子目录的新 oid 传播进自己的树；
-	// tree oid 是内容寻址：内容无变化的重建返回同一 oid，无副作用。
+	// 支持：
+	//   - 新建任意深度的子目录（HEAD 中不存在 → 从空 entries 起建，向上作为 tree 项插入父目录）
+	//   - 删除目录内最后一个文件 → 自动裁剪空子目录（符合 Git 标准，不提交空 tree）
+	//   - 已有文件更新时保留原 mode（如 100755）
+	const newDirOid = new Map(); // 目录路径 → 新 tree oid | null（空子目录待裁剪）
 	for (const d of dirs) {
 		const baseOid = await oidOfDir(d);
-		const entries = await directChildrenOf(baseOid);
+		const entries = baseOid ? await directChildrenOf(baseOid) : [];
 
-		// 应用文件级变更（parent === d 的 changed 路径）
 		// entry 内部形态：{ type, oid, mode, path }（path 为该目录下的直接子项名）
 		const entryByName = new Map(entries.map((e) => [e.path, e]));
+
+		// 应用文件级变更（parent === d 的 changed 路径）
 		for (const cp of changed) {
 			const parent = cp.includes("/") ? cp.slice(0, cp.lastIndexOf("/")) : "";
 			if (parent !== d) continue;
@@ -218,7 +238,7 @@ export async function applyChangesAndCommit(p) {
 				const old = entryByName.get(name);
 				entryByName.set(name, {
 					oid,
-					mode: "100644",
+					mode: old?.type === "blob" && old.mode ? old.mode : "100644",
 					type: "blob",
 					path: name,
 				});
@@ -227,28 +247,48 @@ export async function applyChangesAndCommit(p) {
 			}
 		}
 
-		// 子目录若已被重建（dirOid 里存了新 oid），父树必须引用新 oid，
-		// 否则嵌套目录里的变更会丢失（dirs 按最深层优先处理，此时子目录已完成 writeTree）
-		const newEntries = [...entryByName.values()].map((e) => {
-			const childPath = d === "" ? e.path : `${d}/${e.path}`;
-			const rewritten = e.type === "tree" ? dirOid.get(childPath) : undefined;
-			return {
-				oid: rewritten ? rewritten : e.oid,
-				mode: e.mode,
-				type: e.type,
-				path: e.path,
-			};
-		});
+		// 合并直接子目录的重建结果（更新已有子目录 / 插入新建子目录 / 裁剪已空子目录）
+		for (const [childPath, childOid] of newDirOid) {
+			if (!childPath) continue;
+			const childParent = childPath.includes("/")
+				? childPath.slice(0, childPath.lastIndexOf("/"))
+				: "";
+			if (childParent !== d) continue;
+			const childName = childPath.slice(childPath.lastIndexOf("/") + 1);
+			if (childOid === null) {
+				entryByName.delete(childName);
+			} else {
+				entryByName.set(childName, {
+					oid: childOid,
+					mode: "040000",
+					type: "tree",
+					path: childName,
+				});
+			}
+		}
+
+		// 非根目录被删空时裁剪该目录，不向 Git 写入空 tree
+		if (entryByName.size === 0 && d !== "") {
+			newDirOid.set(d, null);
+			continue;
+		}
+
+		const newEntries = [...entryByName.values()].map((e) => ({
+			oid: e.oid,
+			mode: e.mode,
+			type: e.type,
+			path: e.path,
+		}));
 
 		const newOid = await git.writeTree({
 			fs,
 			dir,
 			tree: newEntries,
 		});
-		dirOid.set(d, newOid);
+		newDirOid.set(d, newOid);
 	}
 
-	const newRootOid = dirOid.get("");
+	const newRootOid = newDirOid.get("") ?? headTree;
 
 	// 6) 新 commit（parent = HEAD）
 	const ts = Math.floor(Date.now() / 1000);
@@ -287,6 +327,7 @@ export async function commitAndPush(env, commitMessage, mutate) {
 	// 本地 Spike / 自托管 git 走 GIT_REMOTE_URL；默认 CNB 仓库
 	const url = cfg.remoteUrl || `${CNB_HOST}/${cfg.repo}.git`;
 	const onAuth = () => ({ username: cfg.username, password: cfg.token });
+	const headers = { "User-Agent": "git/isomorphic-git@1.38.6" };
 	const branchRef = `refs/heads/${cfg.branch}`;
 
 	try {
@@ -300,6 +341,7 @@ export async function commitAndPush(env, commitMessage, mutate) {
 			singleBranch: true,
 			depth: 1,
 			noCheckout: true,
+			headers,
 			onAuth,
 		});
 
@@ -329,6 +371,7 @@ export async function commitAndPush(env, commitMessage, mutate) {
 			remote: "origin",
 			url,
 			ref: cfg.branch,
+			headers,
 			onAuth,
 		});
 

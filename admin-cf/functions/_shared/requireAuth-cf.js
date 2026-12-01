@@ -19,11 +19,14 @@ import { unauthorized } from "./response.js";
  * @returns {Promise<Response | { username: string, payload: object }>}
  */
 export async function requireAuth(context) {
-	const secret = context.env?.JWT_SECRET;
+	const secret = (context.env?.JWT_SECRET || "").trim();
 	if (!secret) {
 		return new Response(JSON.stringify({ error: "server_misconfigured" }), {
 			status: 500,
-			headers: { "content-type": "application/json; charset=utf-8" },
+			headers: {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "no-store",
+			},
 		});
 	}
 

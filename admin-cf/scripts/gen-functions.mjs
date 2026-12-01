@@ -77,7 +77,7 @@ function toRepoRel(base, full) {
 	return full.slice(base.length + 1).split(sep).join("/");
 }
 
-/** edge 派生文件改写：getKV 换 CF 绑定访问，其余 firefly_kv 字样替换 */
+/** edge 派生文件改写：getKV 换 CF 绑定访问，其余 firefly_kv/EdgeOne 文案替换，并加固 cookie 解码与 JWT_SECRET trim */
 function transformEdge(src) {
 	let out = src;
 	// getKV 函数体（无嵌套花括号，匹配到第一个顶格闭合 }）
@@ -94,6 +94,18 @@ function transformEdge(src) {
 	out = out.replace(/\bgetKV\(\)/g, "getKV(context)");
 	// 其余 firefly_kv 字样（注释 / 错误文案）→ FIREFLY_KV
 	out = out.replace(/firefly_kv/g, "FIREFLY_KV");
+	// 平台错误提示：EdgeOne 控制台 → Cloudflare 控制台
+	out = out.replaceAll("请在 EdgeOne 控制台配置", "请在 Cloudflare 控制台配置");
+	// 加固内联 readCookie：畸形百分号编码不应触发未捕获 URIError 500
+	out = out.replace(
+		'if (k === name) return decodeURIComponent(v.join("="));',
+		'if (k === name) { const raw = v.join("="); try { return decodeURIComponent(raw); } catch { return raw; } }',
+	);
+	// 加固内联 JWT_SECRET 读取：容忍 wrangler secret put 尾部空白/换行，与 login.js / requireAuth-cf.js 一致
+	out = out.replace(
+		"const secret = context.env?.JWT_SECRET;",
+		'const secret = (context.env?.JWT_SECRET || "").trim();',
+	);
 	return out;
 }
 
@@ -165,7 +177,32 @@ function transformFriendApplyIp(src) {
 			"friend-apply.js IP 取值改写未命中（上游 admin/ 源码结构可能已变化），请人工检查",
 		);
 	}
-	return src.replace(OLD, NEW);
+	let out = src.replace(OLD, NEW);
+	// CF KV 支持 expirationTtl：给限流 key 加 24h 自动过期，避免 friend_apply_rl_* 长期堆积
+	out = out.replace(
+		"await kv.put(state.key, JSON.stringify(next));",
+		"await kv.put(state.key, JSON.stringify(next), { expirationTtl: Math.ceil(RL_WINDOW_MS / 1000) });",
+	);
+	// CF 支持 context.waitUntil：把企微通知放后台执行，避免阻塞公开申请响应
+	const NOTIFY_OLD = `	// 通知失败不影响申请成功
+	try {
+		await sendWecomNotify(context, app);
+	} catch (err) {
+		console.error("notify wrapper:", err);
+	}`;
+	const NOTIFY_NEW = `	// 通知失败不影响申请成功；优先走 waitUntil 异步发送，避免阻塞响应
+	const notifyTask = sendWecomNotify(context, app).catch((err) => {
+		console.error("notify wrapper:", err);
+	});
+	if (typeof context.waitUntil === "function") {
+		context.waitUntil(notifyTask);
+	} else {
+		await notifyTask;
+	}`;
+	if (out.includes(NOTIFY_OLD)) {
+		out = out.replace(NOTIFY_OLD, NOTIFY_NEW);
+	}
+	return out;
 }
 
 // ---------- Track C：Workers 变体路由表 ----------

@@ -39,34 +39,45 @@ permissions:
 
 jobs:
   # 后台存草稿的 commit 带 "[skip build]" 前缀（见 admin/cloud-functions/api/posts/[[path]].js）。
-  # 本次 push 的所有 commit 都是草稿时跳过构建部署（KV 通道不受影响，草稿随时可补发布）
+  # 本次 push 的所有 commit 都是草稿时跳过构建部署（KV 通道不受影响，草稿随时可补发布）；
+  # 手动触发（workflow_dispatch）始终执行构建部署。
   skip-check:
     runs-on: ubuntu-latest
     outputs:
       skip: ${{ steps.check.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - id: check
         run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           before="${{ github.event.before }}"
           sha="${{ github.sha }}"
-          if [ "$before" = "0000000000000000000000000000000000000000" ]; then
-            range="$(git rev-list --max-parents=0 HEAD)"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
+            commits="$(git log --pretty=%s -1)"
           else
-            range="$before..$sha"
+            commits="$(git log --pretty=%s "$before..$sha" 2>/dev/null || git log --pretty=%s -1)"
           fi
-          skip=0
+          if [ -z "$commits" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          skip=true
           while IFS= read -r msg; do
             case "$msg" in
               *"[skip build]"*) : ;;
-              *) skip=1; break ;;
+              *) skip=false; break ;;
             esac
-          done < <(git log --pretty=%s $range 2>/dev/null || git log --pretty=%s -1)
+          done <<< "$commits"
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
 
   build-deploy:
     needs: skip-check
-    if: needs.skip-check.outputs.skip == '0'
+    if: needs.skip-check.outputs.skip != 'true'
     runs-on: ubuntu-latest
     env:
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}

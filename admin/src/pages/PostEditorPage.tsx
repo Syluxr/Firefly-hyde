@@ -297,7 +297,7 @@ export function PostEditorPage() {
 							title: "已提交到仓库",
 							content: skipBuild
 								? "草稿已保存（draft: true + [skip build]，不触发博客构建，生产环境不会展示）。"
-								: "已 git push 到 CNB（draft: false），博客将在约 3–5 分钟后重建上线。可到「构建记录」查看进度。",
+								: "已 git push 到仓库（draft: false），博客将在约 3–5 分钟后重建上线。可到「构建记录」查看进度。",
 							onOk: () => navigate("/posts"),
 							// 命令式弹窗在点击时求值:小屏收窄到视口内,桌面不传保持 Semi 默认宽
 							...(window.innerWidth < 768
@@ -392,7 +392,7 @@ export function PostEditorPage() {
 					type="info"
 					closeIcon={null}
 					style={{ marginBottom: 16 }}
-					description="新建文章：先填写目标文件路径（相对 src/content/blog），保存后写入仓库并触发构建。"
+					description="新建文章：先填写目标文件路径（相对 src/content/posts），保存后写入仓库并触发构建。"
 				/>
 			) : (
 				<Text type="tertiary" style={{ display: "block", marginBottom: 16 }}>

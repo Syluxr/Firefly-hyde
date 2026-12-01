@@ -37,7 +37,7 @@ function readCookie(cookieHeader, name) {
 	if (!cookieHeader) return null;
 	for (const seg of cookieHeader.split(";")) {
 		const [k, ...v] = seg.trim().split("=");
-		if (k === name) return decodeURIComponent(v.join("="));
+		if (k === name) { const raw = v.join("="); try { return decodeURIComponent(raw); } catch { return raw; } }
 	}
 	return null;
 }
@@ -91,7 +91,7 @@ async function verifyJwt(token, secret) {
 	return payload;
 }
 async function requireAuth(context) {
-	const secret = context.env?.JWT_SECRET;
+	const secret = (context.env?.JWT_SECRET || "").trim();
 	if (!secret) return { ok: false, response: json({ error: "server_misconfigured" }, 500) };
 	const token = readCookie(context.request.headers.get("cookie"), SESSION_COOKIE);
 	if (!token) return { ok: false, response: unauthorized() };
@@ -138,7 +138,7 @@ export async function onRequestGet(context) {
 	const ak = context.env?.QINIU_ACCESS_KEY;
 	const sk = context.env?.QINIU_SECRET_KEY;
 	if (!ak || !sk) {
-		return json({ error: "七牛密钥未配置：请在 EdgeOne 控制台配置 QINIU_ACCESS_KEY / QINIU_SECRET_KEY 并重新部署" }, 500);
+		return json({ error: "七牛密钥未配置：请在 Cloudflare 控制台配置 QINIU_ACCESS_KEY / QINIU_SECRET_KEY 并重新部署" }, 500);
 	}
 
 	const kv = getKV(context);

@@ -182,11 +182,9 @@ async function handleGet(context, kv) {
 	if (monthParam) {
 		items = await readMonth(kv, monthParam);
 	} else {
-		// 无 month：合并所有月份分片（管理端数据量可控，全量读回）
-		for (const month of idx.months) {
-			const arr = await readMonth(kv, month);
-			items = items.concat(arr);
-		}
+		// 无 month：并行拉取所有月份分片合并（比串行快一个量级）
+		const chunks = await Promise.all(idx.months.map((month) => readMonth(kv, month)));
+		items = chunks.flat();
 	}
 	// 按 date 倒序
 	items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());

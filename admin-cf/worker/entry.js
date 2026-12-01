@@ -68,9 +68,21 @@ function tryMatch(segs, pathSegs) {
 	return params;
 }
 
+const HTTP_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"];
+
+function methodExportName(method) {
+	const m = String(method || "");
+	if (!m) return "";
+	return `onRequest${m[0].toUpperCase()}${m.slice(1).toLowerCase()}`;
+}
+
+function allowedMethodsOf(mod) {
+	return HTTP_METHODS.filter((m) => typeof mod[methodExportName(m)] === "function");
+}
+
 /**
  * 单个路由模块的分发（与 Pages Functions 一致）：
- * onRequest（全方法）→ onRequest<Method>（方法专属）→ 405。
+ * onRequest（全方法）→ onRequest<Method>（方法专属，PascalCase 如 onRequestGet/onRequestPost）→ 405。
  * 注：部分路由文件只导出方法专属处理器（如 image/list.js 仅 onRequestGet，
  * image/delete.js / image/token.js 仅 onRequestPost）。
  */
@@ -78,13 +90,20 @@ async function dispatch(mod, context) {
 	if (typeof mod.onRequest === "function") {
 		return mod.onRequest(context);
 	}
-	const handler = mod[`onRequest${context.request.method}`];
+	const method = context.request.method;
+	const handler = mod[methodExportName(method)] || mod[`onRequest${method}`];
 	if (typeof handler === "function") {
 		return handler(context);
 	}
+	const allowed = allowedMethodsOf(mod);
+	const headers = {
+		"content-type": "application/json; charset=utf-8",
+		"cache-control": "no-store",
+	};
+	if (allowed.length > 0) headers.Allow = allowed.join(", ");
 	return new Response(JSON.stringify({ error: "method_not_allowed" }), {
 		status: 405,
-		headers: { "content-type": "application/json; charset=utf-8" },
+		headers,
 	});
 }
 
@@ -140,7 +159,18 @@ export default {
 				};
 				// Pages 中间件语义：middleware(context, next)；next() = 继续到处理器
 				const next = async () => dispatch(hit.mod, context);
-				return await middleware(context, next);
+				try {
+					return await middleware(context, next);
+				} catch (err) {
+					console.error(`[worker] unhandled error on ${request.method} ${pathname}:`, err);
+					return new Response(JSON.stringify({ error: "internal_server_error" }), {
+						status: 500,
+						headers: {
+							"content-type": "application/json; charset=utf-8",
+							"cache-control": "no-store",
+						},
+					});
+				}
 			}
 			// 未命中的 /api/*（博客静态数据 JSON 等）→ 静态直出，保持公开
 			return env.ASSETS.fetch(request);

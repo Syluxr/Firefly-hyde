@@ -23,7 +23,14 @@ function readCookie(cookieHeader, name) {
 	if (!cookieHeader) return null;
 	for (const seg of cookieHeader.split(";")) {
 		const [k, ...v] = seg.trim().split("=");
-		if (k === name) return decodeURIComponent(v.join("="));
+		if (k === name) {
+			const raw = v.join("=");
+			try {
+				return decodeURIComponent(raw);
+			} catch {
+				return raw;
+			}
+		}
 	}
 	return null;
 }
@@ -31,7 +38,10 @@ function readCookie(cookieHeader, name) {
 function unauthorized() {
 	return new Response(JSON.stringify({ error: "unauthorized" }), {
 		status: 401,
-		headers: { "content-type": "application/json; charset=utf-8" },
+		headers: {
+			"content-type": "application/json; charset=utf-8",
+			"cache-control": "no-store",
+		},
 	});
 }
 
@@ -60,4 +70,13 @@ export async function middleware(context, next) {
 	}
 
 	return next();
+}
+
+/**
+ * Cloudflare Pages Functions 中间件标准入口（Track B）：
+ * Pages 运行时只识别 `onRequest(context)`（通过 `context.next()` 继续），
+ * 不识别 `middleware(context, next)`；此处转调实现 Track B / Track C 共用同一套鉴权逻辑。
+ */
+export async function onRequest(context) {
+	return middleware(context, () => context.next());
 }

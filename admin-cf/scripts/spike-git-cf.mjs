@@ -73,6 +73,10 @@ async function main() {
 	}
 	console.log(`[spike] 注入 ${dotGitFiles.length} 个 .git 文件到内存 fs`);
 
+	// ---------- 2b) memory-fs-client 根目录 readdir 回归 ----------
+	const rootEntries = await fs.readdir("/");
+	expect(rootEntries.includes(".git"), 'memory-fs-client: readdir("/") 能列出根目录下的 .git');
+
 	const dir = "/";
 	const branchRef = "refs/heads/main";
 	const headOid = await git.resolveRef({ fs, dir, ref: branchRef });
@@ -149,22 +153,50 @@ async function main() {
 	const siteContent = new TextDecoder().decode(siteRes.blob);
 	expect(siteContent.includes('"T2"'), "修改后的 blob 内容正确");
 
-	// ---------- 5) 写事务 2：父子关系 ----------
-	console.log("\n[spike] 写事务 2：单文件修改（验证 parent 链）");
+	// ---------- 5) 写事务 2：新建多层嵌套新目录（回归：曾抛 目录不存在） ----------
+	console.log("\n[spike] 写事务 2：新建多层嵌套新目录（src/content/posts/2026/旅行/游记.md）");
 	const r2 = await applyChangesAndCommit({
 		fs,
 		dir,
 		branchRef,
 		headOid: r1.commitOid,
 		headTree: r1.newTreeOid,
-		commitMessage: "spike: 第二次",
+		commitMessage: "spike: 新建多层嵌套目录文章",
 		mutate: async (r) => {
 			r.write("README.md", (await r.read("README.md")) + "second-spike\n");
+			r.write("src/content/posts/2026/旅行/游记.md", "---\ntitle: 游记\n---\n出发！\n");
 		},
 		author: { name: "Firefly Admin", email: "admin@firefly.local" },
 	});
 	const c2 = await git.readCommit({ fs, dir, oid: r2.commitOid });
 	expect(c2.commit.parent[0] === r1.commitOid, "第二次提交的 parent = 第一次提交（ref 链正确）");
+	const allAfterR2 = await walkTree(r2.newTreeOid);
+	const namesR2 = allAfterR2.map((e) => e.path);
+	expect(namesR2.includes("src/content/posts/2026/旅行/游记.md"), "新建多层嵌套子目录文章已写入树");
+	expect(namesR2.includes("src/content/posts/快速开始.md"), "原有同级文章未丢失");
+
+	// ---------- 5b) 写事务 3：删除嵌套目录唯一文件 → 自动裁剪空目录 ----------
+	console.log("\n[spike] 写事务 3：删除多层嵌套目录唯一文件（自动裁剪空目录）");
+	const r3 = await applyChangesAndCommit({
+		fs,
+		dir,
+		branchRef,
+		headOid: r2.commitOid,
+		headTree: r2.newTreeOid,
+		commitMessage: "spike: 删除嵌套目录文章并裁剪空目录",
+		mutate: async (r) => {
+			const content = await r.read("src/content/posts/2026/旅行/游记.md");
+			expect(content?.includes("出发！"), "门面 read 可读新建多层目录文章");
+			r.delete("src/content/posts/2026/旅行/游记.md");
+		},
+		author: { name: "Firefly Admin", email: "admin@firefly.local" },
+	});
+	const allAfterR3 = await walkTree(r3.newTreeOid);
+	const namesR3 = allAfterR3.map((e) => e.path);
+	expect(!namesR3.includes("src/content/posts/2026/旅行/游记.md"), "嵌套文章已删除");
+	expect(!namesR3.includes("src/content/posts/2026/旅行"), "空叶子目录 2026/旅行 已裁剪");
+	expect(!namesR3.includes("src/content/posts/2026"), "空父目录 2026 已级联裁剪");
+	expect(namesR3.includes("src/content/posts/快速开始.md"), "同级有效文章仍完整保留");
 
 	// ---------- 6) 说明：oid 一致性 ----------
 	console.log("\n[spike] oid 一致性：git 对象 oid = SHA1(内容)，plumbing 写出的 commit/tree/blob oid 由哈希天然保证正确；");

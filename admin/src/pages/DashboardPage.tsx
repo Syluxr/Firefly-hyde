@@ -171,7 +171,7 @@ const QUICK_ENTRANCES = [
 	},
 	{
 		title: "构建记录",
-		desc: "查看 CNB 流水线历史与日志",
+		desc: "查看 CI 构建流水线历史与日志",
 		path: "/builds",
 	},
 ];
@@ -279,7 +279,7 @@ export function DashboardPage() {
 						image={<div style={{ fontSize: 40 }}>⚠️</div>}
 						title="读取构建记录失败"
 						description={
-							(buildErrorInfo as Error)?.message || "请检查 CNB 配置或稍后重试"
+							(buildErrorInfo as Error)?.message || "请检查仓库构建配置或稍后重试"
 						}
 					>
 						<Button onClick={() => refetchBuilds()}>重试</Button>
@@ -289,7 +289,7 @@ export function DashboardPage() {
 				) : (
 					<Empty
 						title="暂无构建记录"
-						description="保存文章后会自动触发 CNB 流水线"
+						description="保存文章后会自动触发 CI 构建流水线"
 					/>
 				)}
 				{latest ? (
