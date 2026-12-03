@@ -8,7 +8,8 @@ import { applySettings, deepMergeInto, isPlainObject } from "./settings-utils";
 // banner.carousel ↔ common.carousel）。
 const baseBackgroundWallpaper: BackgroundWallpaperConfig = {
 	// 壁纸模式："banner" 横幅壁纸，"fullscreen" 全屏壁纸，"overlay" 全屏透明，"none" 纯色背景无壁纸
-	mode: "banner",
+	// 本站已移除全部首页背景图（2026-12），默认纯色无壁纸；需要时把 mode 改回 "banner" 并填入 src.desktop/mobile
+	mode: "none",
 	// 是否启用背景视频播放，配置后将在导航栏显示视频播放按钮
 	// 注意：旧远程视频地址 https://t.alcy.cc/acgapi/acg/ndmz.mp4 已失效(404)，改为本地视频前先保持关闭，
 	// 避免无意义的远程请求。如需背景视频：把 mp4 放到 public/assets/videos/ 下，
@@ -46,26 +47,14 @@ const baseBackgroundWallpaper: BackgroundWallpaperConfig = {
 	 */
 	src: {
 		// 桌面背景图片（支持单张或多张随机）
-		// desktop: "assets/images/DesktopWallpaper/d1.avif",
-		desktop: [
-			"assets/images/DesktopWallpaper/XxSAVD9aTQoQ0bM.webp",
-			"assets/images/DesktopWallpaper/xueshan.webp",
-			"assets/images/DesktopWallpaper/c71ded2207c5c403.webp",
-			"assets/images/DesktopWallpaper/044bdf8a23f7808d.webp",
-			"assets/images/DesktopWallpaper/b1d8c2ec7ddde10a.webp",
-			"assets/images/DesktopWallpaper/28b4291225cba0bd.webp",
-			"assets/images/DesktopWallpaper/e9152079b9e95845.webp",
-		],
+		// 默认已清空（原 7 张 DesktopWallpaper 示例图已于 2026-12 删除）。
+		// 需要壁纸时：放入图片到 src/assets/images/DesktopWallpaper/（不要用 d1-d6 命名），
+		// 并把 mode 改回 "banner"，如：
+		// desktop: ["assets/images/DesktopWallpaper/my-wallpaper.webp"],
+		desktop: [],
 		// 移动背景图片（支持单张或多张随机）
-		// mobile: "assets/images/MobileWallpaper/m1.avif",
-		mobile: [
-			"assets/images/MobileWallpaper/m1.avif",
-			"assets/images/MobileWallpaper/m2.avif",
-			"assets/images/MobileWallpaper/m3.avif",
-			"assets/images/MobileWallpaper/m4.avif",
-			"assets/images/MobileWallpaper/m5.avif",
-			"assets/images/MobileWallpaper/m6.avif",
-		],
+		// 默认已清空（原 6 张 MobileWallpaper 示例图 m1-m6 已于 2026-12 删除）
+		mobile: [],
 		// 背景视频播放地址
 		// 支持单个视频路径（字符串）或多个视频循环（数组，参考上面壁纸配置）
 		// 支持远程视频URL，本地视频请放在 public/assets/videos/ 目录下
@@ -247,11 +236,13 @@ const baseBackgroundWallpaper: BackgroundWallpaperConfig = {
 
 /**
  * 应用壁纸 settings 文档（config-schema/wallpaper.ts 形态）到默认值：
- *   1. 直接深合并（同名键：mode、switchable、playerEnable、src、common、
+ *   1. 直接深合并（同名键：mode、playerEnable、src、common、
  *      banner.position、overlay 各键、fullscreen.position 等）；
  *   2. 归一化映射（文档键名 → .ts 实际消费键名）：
  *      - common.postInfo      → banner.postInfo（文章横幅信息）
  *      - banner.carousel      → common.carousel（轮播共享配置；文档无 transitionEffect，保留默认）
+ *      - common.navbar        → banner.navbar + fullscreen.navbar（后台统一编辑的导航栏
+ *                               透明模式/模糊度，同时作用于横幅与全屏两种壁纸模式）
  */
 function applyWallpaperSettings(
 	base: BackgroundWallpaperConfig,
@@ -272,6 +263,16 @@ function applyWallpaperSettings(
 		const carouselTarget = merged.common?.carousel;
 		if (isPlainObject(carouselTarget)) {
 			deepMergeInto(carouselTarget as unknown as Record<string, unknown>, banner.carousel);
+		}
+	}
+	// common.navbar（文档统一键）→ 同时映射到 banner.navbar 与 fullscreen.navbar
+	if (common?.navbar && isPlainObject(common.navbar)) {
+		const navbarDoc = common.navbar as Record<string, unknown>;
+		const targets: Array<unknown> = [merged.banner?.navbar, merged.fullscreen?.navbar];
+		for (const target of targets) {
+			if (isPlainObject(target)) {
+				deepMergeInto(target as unknown as Record<string, unknown>, navbarDoc);
+			}
 		}
 	}
 	return merged;

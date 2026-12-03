@@ -39,6 +39,13 @@ export function buildSessionCookie(token, maxAge = DEFAULT_MAX_AGE) {
 	return parts.join("; ");
 }
 
-export function clearSessionCookie() {
-	return `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`;
+/**
+ * 登出清除 Cookie。Secure 必须与登录时一致（登录仅在 https 请求下发 Secure），
+ * 否则本地 http:// 调试时浏览器会忽略清除指令，导致退不掉登录态。
+ */
+export function clearSessionCookie(isHttps = true) {
+	const parts = [`${SESSION_COOKIE}=`, "Path=/", "Max-Age=0", "HttpOnly"];
+	if (isHttps) parts.push("Secure");
+	parts.push("SameSite=Strict");
+	return parts.join("; ");
 }

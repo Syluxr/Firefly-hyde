@@ -1,11 +1,11 @@
-// 页面内容管理页：关于 / 留言板 / 页脚 HTML 三个 Tab
+// 页面内容管理页：关于 / 页脚 HTML 两个 Tab
 //
 // 与说说/公告/一言（KV，秒级）不同，本页走 Git 通道：
 //   - GET 读 CNB main 上白名单文件（push 后即刻可读）
 //   - PUT 把整个文件原始内容写回并 git push，触发 CNB 流水线重建（约 3-5 分钟生效）
 //
 // 整文件纯文本编辑：
-//   - about / guestbook：md-editor-rt 直接编辑整个 .md（含 frontmatter）
+//   - about：md-editor-rt 直接编辑整个 .md（含 frontmatter）
 //   - footerHtml：TextArea 等宽编辑 FooterConfig.html（完整 HTML 文档）
 // 保存原样写回，零格式变动风险。交互沿用资料数据页的「本地暂存 + 显式保存」。
 //
@@ -39,7 +39,6 @@ const { Title, Text } = Typography;
 // 各 Tab 中文名（commit message 用）
 const SPEC_LABELS: Record<SpecName, string> = {
 	about: "关于",
-	guestbook: "留言板",
 	footerHtml: "页脚 HTML",
 };
 
@@ -205,7 +204,7 @@ function SpecTabPanel({ name }: { name: SpecName }) {
 }
 
 // ============================================================
-// 页面：3 个 Tab
+// 页面：2 个 Tab
 // ============================================================
 
 export function PagesPage() {
@@ -220,7 +219,7 @@ export function PagesPage() {
 					页面内容
 				</Title>
 				<Text type="tertiary" style={{ display: "block" }}>
-					关于 / 留言板 / 页脚 HTML 走 Git 通道：整文件编辑，保存后写回仓库并触发构建，约
+					关于 / 页脚 HTML 走 Git 通道：整文件编辑，保存后写回仓库并触发构建，约
 					3-5 分钟生效。
 				</Text>
 			</div>
@@ -235,9 +234,6 @@ export function PagesPage() {
 			>
 				<TabPane tab="关于" itemKey="about">
 					<SpecTabPanel name="about" />
-				</TabPane>
-				<TabPane tab="留言板" itemKey="guestbook">
-					<SpecTabPanel name="guestbook" />
 				</TabPane>
 				<TabPane tab="页脚 HTML" itemKey="footerHtml">
 					<SpecTabPanel name="footerHtml" />

@@ -1,6 +1,7 @@
 ---
 import { Icon } from "astro-icon/components";
 import { commentConfig } from "@/config";
+import { isCommentAvailable } from "@/utils/comment-utils";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import { formatDateToYYYYMMDD } from "@/utils/date-utils";
@@ -181,6 +182,7 @@ const visibleTags =
 
   {
     !isHome &&
+      isCommentAvailable(commentConfig) &&
       commentConfig.type === "twikoo" &&
       commentConfig.twikoo?.visitorCount &&
       id && (
@@ -203,6 +205,7 @@ const visibleTags =
 
   {
     !isHome &&
+      isCommentAvailable(commentConfig) &&
       commentConfig.type === "waline" &&
       commentConfig.waline?.visitorCount &&
       id && (
@@ -228,6 +231,7 @@ const visibleTags =
 
   {
     !isHome &&
+      isCommentAvailable(commentConfig) &&
       commentConfig.type === "artalk" &&
       commentConfig.artalk?.visitorCount &&
       id && (

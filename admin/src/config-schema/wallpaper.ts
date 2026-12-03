@@ -1,5 +1,16 @@
 // 壁纸配置 schema（P1）
 // 复杂联合类型（src 单图/数组/分设备）按当前 JSON 形态表单化：分设备图片 URL 列表
+//
+// 字段与前台消费键的对齐（src/config/backgroundWallpaper.ts）：
+//   - 同名键直接深合并：mode、playerEnable、src.*、common.*、banner.position、
+//     overlay.*、fullscreen.position、fullscreen.carousel.*
+//   - 归一化映射（applyWallpaperSettings）：
+//       common.postInfo → banner.postInfo
+//       banner.carousel → common.carousel
+//       common.navbar   → banner.navbar + fullscreen.navbar（两处同时生效）
+//   注意：前台「访客可切换」开关（wallpaperModeSwitchable 等）由
+//   src/config/displaySettingsConfig.ts 直接维护（.ts 文件，不在 settings/ 域内），
+//   本 schema 不再提供这些假开关。
 import type { ConfigDomainSchema } from "./types";
 
 export const wallpaperSchema: ConfigDomainSchema = {
@@ -24,12 +35,6 @@ export const wallpaperSchema: ConfigDomainSchema = {
 					help: "banner 横幅 / fullscreen 全屏 / overlay 透明覆盖 / none 纯色背景",
 				},
 				{
-					key: "switchable",
-					label: "允许访客切换模式",
-					control: "switch",
-					help: "导航栏控制面板是否可切换壁纸模式",
-				},
-				{
 					key: "playerEnable",
 					label: "启用背景视频",
 					control: "switch",
@@ -39,7 +44,7 @@ export const wallpaperSchema: ConfigDomainSchema = {
 		},
 		{
 			label: "图片源",
-			help: "支持远程 URL 或站点相对路径；可配置多张（每次刷新随机一张）",
+			help: "支持远程 URL 或站点相对路径；可配置多张（每次刷新随机一张）。当前默认无图（纯色模式）",
 			fields: [
 				{
 					key: "src.desktop",
@@ -83,12 +88,17 @@ export const wallpaperSchema: ConfigDomainSchema = {
 					control: "switch",
 				},
 				{
-					key: "common.homeText.switchable",
-					label: "允许访客切换标题显示",
-					control: "switch",
+					key: "common.homeText.title",
+					label: "主标题",
+					control: "input",
+					placeholder: "首页大标题",
 				},
-				{ key: "common.homeText.title", label: "主标题", control: "input", placeholder: "首页大标题" },
-				{ key: "common.homeText.titleSize", label: "主标题字号", control: "input", placeholder: "4.5rem" },
+				{
+					key: "common.homeText.titleSize",
+					label: "主标题字号",
+					control: "input",
+					placeholder: "4.5rem",
+				},
 				{
 					key: "common.homeText.subtitle",
 					label: "副标题",
@@ -96,7 +106,12 @@ export const wallpaperSchema: ConfigDomainSchema = {
 					help: "可多条，打字机效果会轮换",
 					placeholder: "输入副标题后点「添加」",
 				},
-				{ key: "common.homeText.subtitleSize", label: "副标题字号", control: "input", placeholder: "1.5rem" },
+				{
+					key: "common.homeText.subtitleSize",
+					label: "副标题字号",
+					control: "input",
+					placeholder: "1.5rem",
+				},
 				{
 					key: "common.homeText.typewriter.enable",
 					label: "打字机效果",
@@ -130,7 +145,7 @@ export const wallpaperSchema: ConfigDomainSchema = {
 		},
 		{
 			label: "文章横幅",
-			help: "文章详情页 banner 上标题下方显示的内容",
+			help: "文章详情页 banner 上标题下方显示的内容（映射到 banner.postInfo）",
 			fields: [
 				{
 					key: "common.postInfo.mode",
@@ -145,6 +160,7 @@ export const wallpaperSchema: ConfigDomainSchema = {
 		},
 		{
 			label: "遮罩与导航栏",
+			help: "导航栏透明模式/模糊度同时作用于 banner 与 fullscreen 两种壁纸模式（common.navbar → banner.navbar + fullscreen.navbar）",
 			fields: [
 				{
 					key: "common.dimOpacity",
@@ -161,14 +177,9 @@ export const wallpaperSchema: ConfigDomainSchema = {
 					control: "select",
 					options: [
 						{ label: "半透明 semi", value: "semi" },
-						{ label: "全透明 full", value: "full" },
-						{ label: "半全透明 semifull", value: "semifull" },
+						{ label: "动态透明 semifull", value: "semifull" },
+						{ label: "纯色不透明 none", value: "none" },
 					],
-				},
-				{
-					key: "common.navbar.enableBlur",
-					label: "导航栏毛玻璃",
-					control: "switch",
 				},
 				{
 					key: "common.navbar.blur",
@@ -177,6 +188,7 @@ export const wallpaperSchema: ConfigDomainSchema = {
 					min: 0,
 					max: 50,
 					step: 1,
+					help: "0 即关闭导航栏毛玻璃",
 				},
 			],
 		},
@@ -191,11 +203,6 @@ export const wallpaperSchema: ConfigDomainSchema = {
 				{
 					key: "common.waves.enable.mobile",
 					label: "移动端水波纹",
-					control: "switch",
-				},
-				{
-					key: "common.waves.switchable",
-					label: "允许访客切换水波纹",
 					control: "switch",
 				},
 			],
@@ -214,11 +221,11 @@ export const wallpaperSchema: ConfigDomainSchema = {
 					label: "移动端渐变",
 					control: "switch",
 				},
-				{ key: "common.gradient.height", label: "渐变高度", control: "input", placeholder: "15vh" },
 				{
-					key: "common.gradient.switchable",
-					label: "允许访客切换渐变",
-					control: "switch",
+					key: "common.gradient.height",
+					label: "渐变高度",
+					control: "input",
+					placeholder: "15vh",
 				},
 			],
 		},
@@ -237,6 +244,7 @@ export const wallpaperSchema: ConfigDomainSchema = {
 					key: "banner.carousel.enable",
 					label: "横幅轮播",
 					control: "switch",
+					help: "映射到共享轮播配置 common.carousel",
 				},
 				{
 					key: "banner.carousel.interval",
@@ -246,32 +254,12 @@ export const wallpaperSchema: ConfigDomainSchema = {
 					max: 60000,
 					step: 500,
 				},
-				{
-					key: "banner.carousel.switchable",
-					label: "允许访客切换轮播",
-					control: "switch",
-				},
 			],
 		},
 		{
 			label: "Overlay 模式",
 			help: "mode 为 overlay 时生效",
 			fields: [
-				{
-					key: "overlay.switchable.opacity",
-					label: "允许调整透明度",
-					control: "switch",
-				},
-				{
-					key: "overlay.switchable.blur",
-					label: "允许调整背景模糊",
-					control: "switch",
-				},
-				{
-					key: "overlay.switchable.cardOpacity",
-					label: "允许调整卡片透明度",
-					control: "switch",
-				},
 				{
 					key: "overlay.zIndex",
 					label: "层级 zIndex",
@@ -316,6 +304,19 @@ export const wallpaperSchema: ConfigDomainSchema = {
 					control: "input",
 					placeholder: "center",
 					help: "CSS object-position 值",
+				},
+				{
+					key: "fullscreen.carousel.enable",
+					label: "全屏轮播",
+					control: "switch",
+				},
+				{
+					key: "fullscreen.carousel.interval",
+					label: "轮播间隔 (ms)",
+					control: "number",
+					min: 1000,
+					max: 60000,
+					step: 500,
 				},
 			],
 		},

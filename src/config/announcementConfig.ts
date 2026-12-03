@@ -7,27 +7,15 @@ import { applySettings, docSection } from "./settings-utils";
 // 博客侧 AnnouncementConfig.links 为数组形态，保存时由生成器/本模块做双向映射。
 const baseAnnouncementConfig: AnnouncementConfig = {
 	// 公告标题
-	title: "📢 欢迎来访者",
+	title: "",
 
 	// 公告内容
-	content:
-		"👋🏻 欢迎来到我的博客！这里记录学习与生活中的所思所得，希望你能在这里找到有价值的内容。",
+	content: "",
 
 	// 是否允许用户关闭公告
 	closable: true,
 
-	links: [
-		{
-			// 启用链接
-			enable: true,
-			// 链接文本
-			text: "了解更多",
-			// 链接 URL
-			url: "/about/",
-			// 内部链接
-			external: false,
-		},
-	],
+	links: [],
 };
 
 export const announcementConfig: AnnouncementConfig = (() => {

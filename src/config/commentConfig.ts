@@ -2,8 +2,11 @@ import type { CommentConfig } from "../types/commentConfig";
 import settingsComment from "./settings/comment.json";
 import { applySettings } from "./settings-utils";
 
-// 后台「博客配置 → 评论」域：settings/comment.json 深合并覆盖
+// 后台「博客配置 → 互动 → 评论」域：settings/comment.json 深合并覆盖
 const baseCommentConfig: CommentConfig = {
+	// 评论区总开关：false 时不渲染评论、不加载任何评论服务商资源。
+	// type 与各服务商凭据都会保留，重新开启无需重填。
+	enabled: true,
 	// 评论系统类型: none, twikoo, waline, giscus, disqus, artalk，默认为none，即不启用评论系统
 	// 迁移自模板时原作者自建的 Twikoo 已移除；部署好自己的后端后把这里改成对应类型即可
 	type: "none",

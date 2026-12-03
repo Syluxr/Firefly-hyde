@@ -1,4 +1,4 @@
-// 整文件文本页 API 封装（关于 / 留言板 / 页脚 HTML）
+// 整文件文本页 API 封装（关于 / 页脚 HTML）
 // 走 Git 通道（Cloud Functions）：GET 读 CNB main 白名单文件（push 后即刻可读），
 // PUT 把整个文件原始内容写回并 git push（触发 CNB 流水线重建，约 3-5 分钟生效）。
 // 与后端 cloud-functions/api/spec/[name].js 白名单保持一致。
@@ -7,12 +7,11 @@
 import { apiClient } from "./client";
 
 // 白名单内的页面标识符（与后端 SPEC_FILES 的 key 一致）
-export type SpecName = "about" | "guestbook" | "footerHtml";
+export type SpecName = "about" | "footerHtml";
 
 // 各 name 在仓库中的完整相对路径（用于前端显示；后端响应 file 仅 basename 兼容）
 export const SPEC_REPO_PATHS: Record<SpecName, string> = {
 	about: "src/content/spec/about.md",
-	guestbook: "src/content/spec/guestbook.md",
 	footerHtml: "src/config/FooterConfig.html",
 };
 

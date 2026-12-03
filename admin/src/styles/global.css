@@ -13,6 +13,112 @@ body {
 	color: var(--semi-color-text-0);
 }
 
+/* ---------- 二次元风格主题覆盖 ----------
+   柔和粉蓝紫色调，圆角卡片，轻微阴影，温暖的视觉感受
+   通过覆盖 Semi Design CSS 变量实现，不侵入组件库源码 */
+:root {
+	--semi-color-primary: #7c6ff7;
+	--semi-color-primary-1: #f0eeff;
+	--semi-color-primary-2: #d8d2ff;
+	--semi-color-primary-3: #b8adff;
+	--semi-color-primary-4: #9b8cff;
+	--semi-color-primary-5: #7c6ff7;
+	--semi-color-primary-6: #5c4fde;
+	--semi-color-primary-7: #3d32b8;
+	--semi-color-primary-8: #261e8a;
+	--semi-color-primary-9: #100e5c;
+
+	--semi-color-bg-0: #faf8ff;
+	--semi-color-bg-1: #ffffff;
+	--semi-color-bg-2: #f3f0fa;
+
+	--semi-color-border: #e8e2f5;
+	--semi-color-border-2: #d4c9ef;
+
+	--semi-radius-base: 10px;
+	--semi-radius-small: 6px;
+	--semi-radius-large: 14px;
+
+	--semi-shadow-focus: 0 0 0 2px rgba(124, 111, 247, 0.25);
+	--semi-shadow-card-hover: 0 4px 20px rgba(124, 111, 247, 0.12);
+}
+
+:root[theme-mode="dark"] {
+	--semi-color-bg-0: #1a1628;
+	--semi-color-bg-1: #241f35;
+	--semi-color-bg-2: #2d2745;
+
+	--semi-color-border: #3d3555;
+	--semi-color-border-2: #4d4565;
+
+	--semi-color-primary: #9b8cff;
+	--semi-color-primary-1: #2d2745;
+	--semi-color-primary-2: #3d3555;
+	--semi-color-primary-3: #5c4fde;
+	--semi-color-primary-4: #7c6ff7;
+	--semi-color-primary-5: #9b8cff;
+	--semi-color-primary-6: #b8adff;
+	--semi-color-primary-7: #d8d2ff;
+	--semi-color-primary-8: #ece9ff;
+	--semi-color-primary-9: #f5f3ff;
+
+	--semi-shadow-card-hover: 0 4px 20px rgba(155, 140, 255, 0.2);
+}
+
+/* 侧边栏导航：轻微渐变背景 + 圆角高亮 */
+.semi-sider .semi-navigation {
+	background: linear-gradient(
+		180deg,
+		var(--semi-color-bg-1) 0%,
+		var(--semi-color-bg-2) 100%
+	);
+}
+.semi-sider .semi-navigation-item-normal.semi-navigation-item-selected {
+	background: var(--semi-color-primary-1);
+	border-radius: var(--semi-radius-base);
+	color: var(--semi-color-primary-5);
+}
+.semi-sider .semi-navigation-sub-title.semi-navigation-sub-title-selected {
+	color: var(--semi-color-primary-5);
+}
+
+/* 卡片：统一圆角 + 柔和阴影 */
+.semi-card {
+	border-radius: var(--semi-radius-large) !important;
+	box-shadow: 0 2px 12px rgba(124, 111, 247, 0.06);
+}
+.semi-card:hover {
+	box-shadow: var(--semi-shadow-card-hover);
+	transition: box-shadow 0.2s ease;
+}
+
+/* 按钮：圆角 + 主色渐变 */
+.semi-button.semi-button-primary.semi-button-theme-solid {
+	background: linear-gradient(135deg, var(--semi-color-primary-5) 0%, var(--semi-color-primary-4) 100%);
+	border: none;
+	border-radius: var(--semi-radius-base);
+}
+
+/* 输入控件：统一圆角 */
+.semi-input,
+.semi-select,
+.semi-input-textarea textarea {
+	border-radius: var(--semi-radius-small) !important;
+}
+
+/* 侧边栏滚动条：细条 + 主题色 */
+.semi-sider {
+	scrollbar-width: thin;
+	scrollbar-color: var(--semi-color-border-2) transparent;
+}
+.semi-sider::-webkit-scrollbar {
+	width: 4px;
+}
+.semi-sider::-webkit-scrollbar-thumb {
+	background: var(--semi-color-border-2);
+	border-radius: 2px;
+}
+
 /* ---------- 移动端适配 ---------- */
 
 /* 应用根布局高度:优先 dvh(随移动端地址栏伸缩),不支持时回退 100vh */

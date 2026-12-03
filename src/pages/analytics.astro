@@ -3,6 +3,7 @@ import { Icon } from "astro-icon/components";
 import AnalyticsSnapshot from "@/components/widget/AnalyticsSnapshot.astro";
 import { analyticsConfig, commentConfig } from "@/config";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
+import { resolveCommentFeedBackend } from "@/utils/comment-utils";
 
 const umamiAnalytics = analyticsConfig.umamiAnalytics;
 const shareId = umamiAnalytics?.shareId ?? "";
@@ -21,23 +22,15 @@ const publicShareUrl =
 		? `${shareApiBase.replace(/\/+$/, "")}/share/${shareId}`
 		: "";
 // 最新评论模块复用本站评论系统的后端地址：
-// Twikoo 读 envId，Waline 读 serverURL，两者都提供公开只读的评论接口
-const commentBackend =
-	commentConfig.type === "waline"
-		? (commentConfig.waline?.serverURL ?? "")
-		: (commentConfig.twikoo?.envId ?? "");
-const commentProvider = commentConfig.type === "waline" ? "Waline" : "Twikoo";
+// 只支持提供公开只读接口的 Twikoo / Waline；评论区总开关关闭时完全不发请求
+const commentFeed = resolveCommentFeedBackend(commentConfig);
+const commentBackend = commentFeed?.server ?? "";
+const commentProvider = commentFeed?.provider ?? "";
+const hasCommentFeed = commentFeed !== null;
 
 // 收集可能承载评论的页面路径（Twikoo 按路径存评论，路径不含尾斜杠）：
-// 留言板、友链、动态等固定页面 + 全部文章页，构建期一次性注入前端
-const commentPaths = new Set<string>([
-	"/guestbook",
-	"/friends",
-	"/moments",
-	"/dynamic",
-	"/about",
-	"/",
-]);
+// 友链、动态等固定页面 + 全部文章页，构建期一次性注入前端
+const commentPaths = new Set<string>(["/friends", "/moments", "/dynamic", "/about", "/"]);
 // 文章页路径：Twikoo 存的是原始文件名（如 "Todo/Todo"），而 Astro 的 glob loader
 // 会把 id 规范化成小写连字符形式，两者对不上，因此直接扫描内容目录取原始相对路径
 const postPaths = await (async () => {
@@ -529,6 +522,7 @@ const commentPathList = [...commentPaths, ...postPaths];
 					</a>
 				</section>
 
+				{hasCommentFeed && (
 				<section
 					class="analytics-comments analytics-comments--sidebar analytics-panel card-base"
 					aria-labelledby="analytics-comments-title"
@@ -544,8 +538,10 @@ const commentPathList = [...commentPaths, ...postPaths];
 							<p class="analytics-panel__description">有人来过，也留下了几句值得被看见的话。</p>
 						</div>
 						<div class="analytics-comments__header-meta">
-							<span class="analytics-panel__badge">{commentProvider} · 最新 8 条</span>
-							<a href="/guestbook/">去留言板</a>
+							{hasCommentFeed ? (
+								<span class="analytics-panel__badge">{commentProvider} · 最新 8 条</span>
+							) : null}
+							<a href="/posts/">去看看文章</a>
 						</div>
 					</header>
 					<ul class="analytics-comments__list" data-comments-list aria-live="polite">
@@ -563,6 +559,7 @@ const commentPathList = [...commentPaths, ...postPaths];
 					</ul>
 					<p class="analytics-comments__status" data-comments-status role="status" aria-live="polite">正在读取最近评论…</p>
 				</section>
+				)}
 			</aside>
 		</div>
 
@@ -681,18 +678,15 @@ const commentPathList = [...commentPaths, ...postPaths];
 		};
 		const getCommentPage = (value) => {
 			const rawPath = String(value || "").trim();
-			if (!rawPath) return { label: "留言板", href: "/guestbook/" };
+			// 无来源路径时把评论归到首页，不再指向已移除的留言板
+			if (!rawPath) return { label: "站点页面", href: "/" };
 			try {
 				const url = new URL(rawPath, window.location.origin);
 				if (url.origin !== window.location.origin) return { label: "站点页面", href: "/" };
 				const path = url.pathname || "/";
-				// 留言板路径统一显示为「留言板」，链接补上尾斜杠匹配站内路由
-				const isGuestbook = /^\/guestbook\/?$/u.test(path);
 				// 文章路径显示 slug，其余固定页面显示路径
 				const isPost = /^\/posts\//u.test(path);
-				const label = isGuestbook
-					? "留言板"
-					: isPost
+				const label = isPost
 						? decodeURIComponent(path.replace(/^\/posts\//u, "").replace(/\/+$/u, ""))
 						: path === "/"
 							? "首页"
@@ -701,11 +695,7 @@ const commentPathList = [...commentPaths, ...postPaths];
 								: path;
 				return {
 					label: label || "站点页面",
-					href: isGuestbook
-						? "/guestbook/"
-						: isPost
-							? `${path.replace(/\/+$/u, "")}/`
-							: `${path}${url.search}${url.hash}`,
+					href: isPost ? `${path.replace(/\/+$/u, "")}/` : `${path}${url.search}${url.hash}`,
 				};
 			} catch {
 				return { label: "站点页面", href: "/" };
@@ -792,8 +782,8 @@ const commentPathList = [...commentPaths, ...postPaths];
 				);
 				return results.flat();
 			};
-			const all = Array.isArray(paths) && paths.length ? paths : ["/guestbook"];
-			// 分批取：先取固定页面（留言板/友链等，评论最集中），
+			const all = Array.isArray(paths) && paths.length ? paths : ["/"];
+			// 分批取：先取固定页面（友链/动态等，评论最集中），
 			// 不足目标条数再补文章页，避免一次性打出大量并发请求
 			const target = 8;
 			let merged = await fetchPaths(all.slice(0, 6));
@@ -2116,7 +2106,7 @@ const commentPathList = [...commentPaths, ...postPaths];
 			if (!panel) return () => {};
 			const serverURL = String(panel.dataset.commentServer || "").replace(/\/+$/u, "");
 			const provider = String(panel.dataset.commentProvider || "Twikoo");
-			// 候选页面路径由构建期注入（留言板、友链、动态、全部文章页）
+			// 候选页面路径由构建期注入（友链、动态、全部文章页）
 			let commentPaths = [];
 			try {
 				commentPaths = JSON.parse(panel.dataset.commentPaths || "[]");
@@ -2141,7 +2131,7 @@ const commentPathList = [...commentPaths, ...postPaths];
 					renderRecentComments(root, payload);
 				} catch (error) {
 					if (error?.name === "AbortError") return;
-					showCommentsMessage(root, "最近评论暂时不可用", "可以稍后重试，或直接打开留言板查看完整讨论。");
+					showCommentsMessage(root, "最近评论暂时不可用", "可以稍后重试，或直接到文章页查看讨论。");
 					if (status) status.textContent = `${provider} 公共接口暂时没有响应`;
 				}
 			};

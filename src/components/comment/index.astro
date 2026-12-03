@@ -3,6 +3,7 @@ import type { CollectionEntry } from "astro:content";
 import { commentConfig } from "@/config/commentConfig";
 import Key from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
+import { isCommentAvailable } from "@/utils/comment-utils";
 import { removeFileExtension } from "@/utils/url-utils";
 import Artalk from "./Artalk.astro";
 import Disqus from "./Disqus.astro";
@@ -32,7 +33,10 @@ const url = `${Astro.site?.href}${path}`;
 const postTitle = post && "title" in post.data ? post.data.title : undefined;
 
 // 强制commentService类型为string，避免类型不兼容警告
-let commentService: string = commentConfig?.type || "none";
+// 总开关关闭或服务商未选定时整段不渲染：不发请求、不加载服务商脚本
+const commentService: string = isCommentAvailable(commentConfig)
+	? commentConfig.type
+	: "none";
 ---
 
 {

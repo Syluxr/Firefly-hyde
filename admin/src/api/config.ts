@@ -59,9 +59,11 @@ export const ALL_CONFIG_DOMAINS = Object.keys(
 ) as ConfigDomain[];
 
 // GET 返回：domains 为 { [domain]: object | null }，单域失败为 null 并附 errors
+// commit：读取时主分支 HEAD（best-effort，可能缺省），保存时作为 baseCommit 回传做乐观并发控制
 export interface ConfigGetResult {
 	domains: Partial<Record<ConfigDomain, Record<string, unknown> | null>>;
 	errors?: Partial<Record<ConfigDomain, string>>;
+	commit?: string;
 }
 
 // PUT 返回
@@ -77,9 +79,12 @@ export const configApi = {
 	save: (
 		changes: Partial<Record<ConfigDomain, Record<string, unknown>>>,
 		commitMessage?: string,
+		baseCommit?: string,
 	) =>
 		apiClient.put<ConfigSaveResult>("/api/config", {
 			changes,
 			commitMessage,
+			// 基线 HEAD（GET 时返回的 commit）：主分支在读取后前进过则服务端 409，防静默覆盖
+			baseCommit,
 		}),
 };

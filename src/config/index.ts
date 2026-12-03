@@ -18,7 +18,6 @@ export const navbarMode: NavbarMode = resolveNavbarMode(siteConfig.navbar);
 
 // 类型导出
 export type {
-	AdConfig,
 	AnalyticsConfig,
 	AnnouncementConfig,
 	BackgroundWallpaperConfig,
@@ -55,8 +54,6 @@ export type {
 	FontDefinition,
 	FontSelectionConfig,
 } from "../types/fontConfig"; // 字体类型定义
-export type { AdSettings } from "./adConfig"; // 广告位配置类型
-export { adSettings, getAdByConfigId } from "./adConfig"; // 广告位配置
 export { analyticsConfig } from "./analyticsConfig"; // 统计分析配置
 export { announcementConfig } from "./announcementConfig"; // 公告配置
 // 样式配置

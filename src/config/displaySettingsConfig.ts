@@ -40,29 +40,33 @@ export const displaySettingsConfig: DisplaySettingsConfig =
 		// ── 壁纸 (Wallpaper) ──────────────────────────────────
 
 		// 壁纸模式切换开关
-		wallpaperModeSwitchable: true,
+		// 2026-12 起本站为纯色无壁纸模式（backgroundWallpaper.mode = "none"，背景图已全部删除）：
+		// 壁纸类开关全部关闭——若允许访客切换，老访客 localStorage 里的 banner/fullscreen 模式
+		// 会在无图状态下渲染出空壳横幅，且每页多打包一整套壁纸 JS。
+		// 以后重新启用壁纸时（填入 src.desktop/mobile 并改回 mode "banner"），再把对应开关打开。
+		wallpaperModeSwitchable: false,
 
 		// 全屏壁纸布局切换开关（classic / hero）
-		fullscreenLayoutSwitchable: true,
+		fullscreenLayoutSwitchable: false,
 
 		// 水波纹动画开关
-		wavesSwitchable: true,
+		wavesSwitchable: false,
 
 		// 渐变过渡效果开关
-		gradientSwitchable: true,
+		gradientSwitchable: false,
 
 		// 横幅标题显示开关
-		bannerTitleSwitchable: true,
+		bannerTitleSwitchable: false,
 
 		// 壁纸轮播开关
-		bannerCarouselSwitchable: true,
+		bannerCarouselSwitchable: false,
 
 		// 全屏壁纸/透明覆盖模式参数调节开关
 		// 设为 false 关闭所有滑块，或用对象形式单独控制每个滑块
 		overlaySwitchable: {
-			opacity: true,
-			blur: true,
-			cardOpacity: true,
+			opacity: false,
+			blur: false,
+			cardOpacity: false,
 		},
 
 		// ── 特效 (Effects) ────────────────────────────────────

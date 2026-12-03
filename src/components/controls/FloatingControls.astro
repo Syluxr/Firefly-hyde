@@ -1,6 +1,7 @@
 ---
 import type { MarkdownHeading } from "astro";
-import { siteConfig } from "@/config";
+import { commentConfig, siteConfig } from "@/config";
+import { isCommentAvailable } from "@/utils/comment-utils";
 import BackToComment from "./BackToComment.astro";
 import BackToHome from "./BackToHome.astro";
 import BackToTop from "./BackToTop.astro";
@@ -17,6 +18,9 @@ interface Props {
 const { headings, encrypted } = Astro.props;
 const immersiveReadingEnabled =
 	siteConfig.post.immersiveReading?.enable !== false;
+// 评论区总开关关闭时不渲染「回到评论」入口（按钮自身也会因找不到挂载点而隐藏，
+// 但直接不渲染可少一个客户端脚本与一次可见性检查）
+const showBackToComment = isCommentAvailable(commentConfig);
 ---
 
 <div class="floating-controls-container">
@@ -27,7 +31,7 @@ const immersiveReadingEnabled =
       <ImmersiveTOC headings={headings ?? []} encrypted={encrypted} />
     </>
   )}
-  <BackToComment />
+  {showBackToComment && <BackToComment />}
   <BackToHome />
   <ScrollProgress />
   <BackToTop />

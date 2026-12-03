@@ -1,5 +1,11 @@
 export type CommentConfig = {
 	/**
+	 * 评论区总开关（后台「博客配置 → 互动 → 评论」）。
+	 * 关闭时不渲染任何评论挂载点与入口，也不加载服务商资源；type 与其下凭据原样保留，
+	 * 重新开启无需重填。缺省（旧配置）时按 type 是否为 "none" 推断。
+	 */
+	enabled?: boolean;
+	/**
 	 * 当前启用的评论系统类型
 	 * "none" | "twikoo" | "waline" | "giscus" | "disqus" | 'artalk'
 	 */

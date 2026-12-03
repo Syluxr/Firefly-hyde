@@ -416,7 +416,7 @@ function resolveCfBuildsConfig(env) {
 		);
 	}
 	if (!project && !worker) {
-		// 两者都没配时，仍可尝试：项目名缺省取 GIT 仓库名（Pages 项目名通常与仓库同名）
+		// 两者都没配时，仍可尝试：名字缺省取 GIT 仓库名（Pages 项目名 / Worker 名通常与仓库同名）
 		const remote = (env.GIT_REMOTE_URL || "").trim();
 		const m = /[/:]([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(remote);
 		const guessed = m ? m[1] : "";
@@ -426,7 +426,8 @@ function resolveCfBuildsConfig(env) {
 				"BUILDS_SOURCE=cf 需要配置 CF_PAGES_PROJECT（Pages 项目名）或 CF_WORKER_NAME（Worker 名）",
 			);
 		}
-		return { token, accountId, project: guessed, worker: "", workerTag };
+		// 猜测值同时用于 Pages 与 Worker：Pages 读不到时按下方 cfGetBuildLogs 的回退逻辑走 Worker
+		return { token, accountId, project: guessed, worker: guessed, workerTag };
 	}
 	return { token, accountId, project, worker, workerTag };
 }
@@ -582,7 +583,19 @@ async function cfGetWorkerBuilds(cfg, opts) {
 async function cfGetBuildLogs(env, opts = {}) {
 	const cfg = resolveCfBuildsConfig(env);
 	// Pages 项目优先（能反映构建阶段状态）；否则用 Worker 构建/部署记录
-	return cfg.project ? cfGetPagesBuilds(cfg, opts) : cfGetWorkerBuilds(cfg, opts);
+	// CF Workers 部署（Track C）时 Pages 项目不存在（或名字只是猜测值）→ 404/403，
+	// 自动回退到 Worker 构建/部署记录，避免「后台构建记录 404」的假故障
+	if (cfg.project) {
+		try {
+			return await cfGetPagesBuilds(cfg, opts);
+		} catch (err) {
+			if (!cfg.worker || !(err instanceof CnbError) || (err.status !== 404 && err.status !== 403)) {
+				throw err;
+			}
+			// 落到下方 Worker 记录
+		}
+	}
+	return cfGetWorkerBuilds(cfg, opts);
 }
 
 // ---------- 对外统一入口（按目标分发） ----------
@@ -683,4 +696,33 @@ export async function getBuildLogs(env, opts = {}) {
 		return cfGetBuildLogs(env, opts);
 	}
 	return dispatch(target, (t) => githubGetBuildLogs(t, opts), (t) => cnbGetBuildLogs(t, opts));
+}
+
+/**
+ * 读取主分支当前 HEAD commit oid（best-effort：失败返回 null，不抛）。
+ * 供 /api/config GET 返回基线 HEAD，供 PUT 做乐观并发控制（baseCommit → 409）。
+ * 写通道（git.js）始终自行解析 HEAD，本函数失败只意味着 CAS 本次不生效。
+ */
+export async function getHeadCommit(env) {
+	const target = resolveTarget(env);
+	try {
+		if (target.kind === "github") {
+			const url = `${GITHUB_API_BASE}/repos/${target.owner}/${target.repo}/git/ref/heads/${encodeURIComponent(target.branch)}`;
+			const res = await ghFetch(target, url);
+			if (!res.ok) return null;
+			const data = await res.json().catch(() => null);
+			return data?.object?.sha || null;
+		}
+		if (target.kind === "cnb") {
+			const res = await cnbFetch(target, `${CNB_API_BASE}/${target.repo}/-/git/refs`, "application/json");
+			if (!res.ok) return null;
+			const data = await res.json().catch(() => null);
+			const refs = Array.isArray(data) ? data : data?.refs || [];
+			const hit = refs.find((r) => (r?.ref || r?.name) === `refs/heads/${target.branch}`);
+			return (hit && (hit.oid || hit.sha)) || null;
+		}
+	} catch {
+		return null;
+	}
+	return null;
 }

@@ -1,23 +1,44 @@
 // 侧边栏配置 schema（P0）
 import type { ConfigDomainSchema } from "./types";
 
+// 各组件类型在左右侧的存放情况（由现有 sidebarConfig.ts 决定，不凭空添加对侧支持）
+// side: "left" | "right" | "both"
+const WIDGET_SIDE_MAP: Record<string, "left" | "right" | "both"> = {
+	profile: "left",
+	announcement: "left",
+	music: "left",
+	categories: "left",
+	tags: "left",
+	quoteOfTheDay: "left",
+	umamiStats: "left",
+	relationship: "left",
+	timeGreeting: "right",
+	dynamic: "right",
+	weather: "right",
+	stats: "right",
+	siteInfo: "right",
+	calendar: "right",
+	sidebarToc: "right",
+	schedule: "right",
+};
+
 const WIDGET_TYPE_OPTIONS = [
-	{ label: "个人资料", value: "profile" },
-	{ label: "公告", value: "announcement" },
-	{ label: "分类", value: "categories" },
-	{ label: "标签", value: "tags" },
-	{ label: "文章目录", value: "sidebarToc" },
-	{ label: "广告", value: "advertisement" },
-	{ label: "站点统计", value: "stats" },
-	{ label: "站点信息", value: "siteInfo" },
-	{ label: "站点日历", value: "calendar" },
-	{ label: "音乐", value: "music" },
-	{ label: "日程", value: "schedule" },
-	{ label: "恋爱时光", value: "relationship" },
-	{ label: "今日一言", value: "quoteOfTheDay" },
-	{ label: "数据统计", value: "umamiStats" },
-	{ label: "天气", value: "weather" },
-	{ label: "最新动态", value: "dynamic" },
+	{ label: "个人资料（左侧）", value: "profile" },
+	{ label: "公告（左侧）", value: "announcement" },
+	{ label: "音乐（左侧）", value: "music" },
+	{ label: "分类（左侧）", value: "categories" },
+	{ label: "标签（左侧）", value: "tags" },
+	{ label: "今日一言（左侧）", value: "quoteOfTheDay" },
+	{ label: "数据统计（左侧）", value: "umamiStats" },
+	{ label: "恋爱时光（左侧）", value: "relationship" },
+	{ label: "时间问候（右侧）", value: "timeGreeting" },
+	{ label: "最新动态（右侧）", value: "dynamic" },
+	{ label: "天气（右侧）", value: "weather" },
+	{ label: "站点统计（右侧）", value: "stats" },
+	{ label: "站点信息（右侧）", value: "siteInfo" },
+	{ label: "站点日历（右侧）", value: "calendar" },
+	{ label: "文章目录（右侧）", value: "sidebarToc" },
+	{ label: "日程（右侧）", value: "schedule" },
 ];
 
 const POSITION_OPTIONS = [
@@ -25,12 +46,18 @@ const POSITION_OPTIONS = [
 	{ label: "粘性定位", value: "sticky" },
 ];
 
+// 字段键名与前台 src/config/sidebarConfig.ts + src/utils/responsive-utils.ts 的消费键严格对齐：
+//   showOnPostPage        文章详情页是否显示
+//   hideOnNonPostPage     非文章详情页是否隐藏（true = 仅文章页显示）——注意是「隐藏」语义
+//   specificConfig.*      组件专属配置（前台按 specificConfig.<组件名>.<字段> 读取）
+//   side                  组件所在侧（由现有存放位置决定，不可跨侧移动）
 const widgetItemSchema = [
 	{
 		key: "type",
 		label: "组件类型",
 		control: "select" as const,
 		options: WIDGET_TYPE_OPTIONS,
+		help: "左侧组件与右侧组件由存放位置决定，选择后自动归入对应侧",
 	},
 	{ key: "enable", label: "启用", control: "switch" as const },
 	{
@@ -46,43 +73,42 @@ const widgetItemSchema = [
 		control: "switch" as const,
 	},
 	{
-		key: "showOnNonPostPage",
-		label: "非文章页显示",
+		key: "hideOnNonPostPage",
+		label: "非文章页隐藏",
 		control: "switch" as const,
+		help: "开启后该组件仅在文章详情页显示",
 	},
 	{
-		key: "configId",
-		label: "配置 ID（广告）",
-		control: "input" as const,
-		placeholder: "ad1 / ad2",
-	},
-	{
-		key: "responsive.collapseThreshold",
+		key: "specificConfig.collapseThreshold",
 		label: "折叠阈值",
 		control: "number" as const,
 		min: 0,
-		help: "分类/标签等组件折叠阈值",
+		visibleWhenType: ["categories", "tags"],
+		help: "分类/标签组件：超过该数量自动折叠",
 	},
 	{
-		key: "responsive.showHeatmap",
+		key: "specificConfig.calendar.showHeatmap",
 		label: "显示热力图",
 		control: "switch" as const,
+		visibleWhenType: ["calendar"],
 		help: "仅日历组件",
 	},
 	{
-			key: "specificConfig.dynamic.limit",
-			label: "动态条数限制",
-			control: "number" as const,
-			min: 1,
-			help: "仅动态组件",
-		},
-		{
-			key: "specificConfig.siteInfo.unknownBuildPlatform",
-			label: "未知构建平台文案",
-			control: "input" as const,
-			placeholder: "Unknown CI",
-			help: "仅站点信息组件；识别失败时显示",
-		},
+		key: "specificConfig.dynamic.limit",
+		label: "动态条数限制",
+		control: "number" as const,
+		min: 1,
+		visibleWhenType: ["dynamic"],
+		help: "仅最新动态组件",
+	},
+	{
+		key: "specificConfig.siteInfo.unknownBuildPlatform",
+		label: "未知构建平台文案",
+		control: "input" as const,
+		visibleWhenType: ["siteInfo"],
+		placeholder: "Cloudflare",
+		help: "仅站点信息组件；识别失败时显示",
+	},
 ];
 
 const emptyWidget = {
@@ -127,37 +153,32 @@ export const sidebarSchema: ConfigDomainSchema = {
 					label: "文章页隐藏侧边栏",
 					control: "switch",
 				},
-				{
-					key: "showBothSidebarsOnPostPage",
-					label: "文章页显示双侧",
-					control: "switch",
-					help: "单侧模式下，文章页是否临时显示双侧",
-				},
 			],
 		},
 		{
-			label: "左侧组件",
+			label: "组件",
+			help: "组件归入左侧还是右侧由组件类型决定（见选项标注），不可跨侧移动。",
 			fields: [
 				{
 					key: "leftComponents",
-					label: "左侧组件列表",
+					label: "左侧组件",
 					control: "objectList",
 					itemLabelKey: "type",
 					emptyItem: emptyWidget,
 					itemSchema: widgetItemSchema,
+					help: "左侧边栏组件，渲染顺序 = 数组顺序",
 				},
-			],
-		},
-		{
-			label: "右侧组件",
-			fields: [
 				{
 					key: "rightComponents",
-					label: "右侧组件列表",
+					label: "右侧组件",
 					control: "objectList",
 					itemLabelKey: "type",
-					emptyItem: emptyWidget,
+					emptyItem: {
+						...emptyWidget,
+						type: "timeGreeting",
+					},
 					itemSchema: widgetItemSchema,
+					help: "右侧边栏组件，渲染顺序 = 数组顺序",
 				},
 			],
 		},
@@ -174,7 +195,10 @@ export const sidebarSchema: ConfigDomainSchema = {
 						enable: true,
 						showOnPostPage: true,
 					},
-					itemSchema: widgetItemSchema.filter((f) => f.key !== "position"),
+					itemSchema: widgetItemSchema.filter(
+						(f) => f.key !== "position",
+					),
+					help: "移动端（<768px）底部组件，独立于左右侧边栏",
 				},
 			],
 		},

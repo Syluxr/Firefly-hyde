@@ -18,7 +18,10 @@ import { requireAuth } from "../../_shared/requireAuth.js";
 
 const DATA_DIR = "src/data";
 // 允许读写的资料数据文件名白名单（阶段 4 博客前台 data JSON 化后逐步启用）
-const ALLOWED_NAMES = new Set(["projects", "devices", "skills", "timeline", "friends"]);
+// 注：friends 已于 2026-12 移出白名单——友链数据已整体迁到 KV 通道
+// （/api/friends + 公开 /api/public/friends），仓库里不存在 src/data/friends.json，
+// 保留会形成「KV 与 git 双份事实来源」。友链编辑一律走 DataPage 的 KV Tab。
+const ALLOWED_NAMES = new Set(["projects", "devices", "skills", "timeline"]);
 
 function jsonResponse(data, status = 200) {
 	return new Response(JSON.stringify(data), {

@@ -92,7 +92,10 @@ export interface TimelineItem {
 	featured?: boolean;
 }
 
-// 白名单内的资料数据类型名（与后端 ALLOWED_NAMES 一致）
+// 资料数据类型名（与后端 ALLOWED_NAMES 一致）
+// 注：后端 git 通道白名单已移除 "friends"（友链数据迁至 KV 通道 /api/friends，
+// 仓库里不存在 src/data/friends.json）；"friends" 仅作为 DataPage KV Tab 的
+// 标签保留——该 Tab 自带 friendsApi 的 loader/saver，不会调用 dataApi.get/save。
 export type DataName =
 	| "friends"
 	| "projects"

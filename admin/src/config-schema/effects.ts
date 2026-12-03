@@ -9,15 +9,9 @@ export const effectsSchema: ConfigDomainSchema = {
 	groups: [
 		{
 			label: "开关",
-			fields: [
-				{ key: "enable", label: "启用樱花", control: "switch" },
-				{
-					key: "switchable",
-					label: "允许访客切换",
-					control: "switch",
-					help: "前台设置面板是否可开关樱花",
-				},
-			],
+			// 注：「允许访客切换」由 src/config/displaySettingsConfig.ts 的 sakuraSwitchable 维护
+			// （.ts 文件，不属于 settings/ 域），此处不提供表单字段
+			fields: [{ key: "enable", label: "启用樱花", control: "switch" }],
 		},
 		{
 			label: "数量与层级",

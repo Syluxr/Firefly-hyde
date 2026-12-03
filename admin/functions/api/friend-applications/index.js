@@ -13,6 +13,26 @@
 const SESSION_COOKIE = "firefly_admin_token";
 const APPS_KEY = "friend_applications_all";
 const FRIENDS_KEY = "friends_all";
+// 历史申请保留窗口：非 pending 的申请超过 90 天即可清理（访问即清 + scheduled cron 兜底）
+const APPS_HISTORY_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * 原地修剪申请队列：保留全部 pending + 90 天内的历史（approved/rejected）。
+ * 防止公开申请接口让单键无界增长（KV 单 value 上限 25MB，且挤占命名空间配额）。
+ * @returns 是否发生了变更
+ */
+function pruneApps(apps, now = Date.now()) {
+	let changed = false;
+	for (let i = apps.length - 1; i >= 0; i--) {
+		const a = apps[i];
+		if (!a || a.status === "pending") continue;
+		const ts = Date.parse(a.updatedAt || a.createdAt || "");
+		if (Number.isFinite(ts) && now - ts < APPS_HISTORY_MS) continue;
+		apps.splice(i, 1);
+		changed = true;
+	}
+	return changed;
+}
 
 // ---------- 响应封装（内联） ----------
 function json(data, status = 200, extraHeaders = {}) {
@@ -159,11 +179,15 @@ function normalizeFriend(input) {
 	return f;
 }
 
-// ---------- GET 列表 ----------
+// ---------- GET 列表（访问即清理：顺手修剪过期的非 pending 历史） ----------
 async function handleGet(context, kv) {
 	const url = new URL(context.request.url);
 	const status = url.searchParams.get("status");
 	let items = await readJsonArray(kv, APPS_KEY);
+	// 修剪失败不阻塞读（KV 写异常时下次访问再清）
+	if (pruneApps(items)) {
+		await writeJson(kv, APPS_KEY, items).catch(() => {});
+	}
 	if (status === "pending" || status === "approved" || status === "rejected") {
 		items = items.filter((a) => a && a.status === status);
 	}
@@ -191,6 +215,7 @@ async function handlePost(context, kv) {
 	}
 
 	const apps = await readJsonArray(kv, APPS_KEY);
+	pruneApps(apps); // 写路径前顺手修剪，保证回写时历史不膨胀
 	const i = apps.findIndex((a) => a && a.id === id);
 	if (i === -1) return json({ error: "未找到该申请" }, 404);
 	const app = apps[i];
@@ -261,6 +286,7 @@ async function handleDelete(context, kv) {
 	if (!id) return badRequest("缺少 id");
 
 	const apps = await readJsonArray(kv, APPS_KEY);
+	pruneApps(apps);
 	const i = apps.findIndex((a) => a && a.id === id);
 	if (i === -1) return json({ error: "未找到该申请" }, 404);
 	apps.splice(i, 1);

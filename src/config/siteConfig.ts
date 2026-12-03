@@ -20,8 +20,6 @@ const pages = resolvePageToggles({
 
 	// 友链页面开关
 	friends: true,
-	// 留言板页面开关，需要配置评论系统
-	guestbook: true,
 
 	// ── 我的 (My) ──────────────────────────────────
 
@@ -61,8 +59,8 @@ const pages = resolvePageToggles({
 });
 
 // 后台「博客配置 → 站点」域：settings/site.json 为归一化文档（config-schema/site.ts 形态），
-// 由 applySiteSettings() 映射到本默认值后导出。文档中无对应博客消费的键（aiSummary、
-// anime.tmdb 等）被忽略；文档未出现的键保持 .ts 默认值。
+// 由 applySiteSettings() 映射到本默认值后导出。文档中无对应博客消费的键（未知键）被忽略；
+// 文档未出现的键保持 .ts 默认值。
 const baseSiteConfig: SiteConfig = {
 	// 站点标题
 	// TODO: 改成你的站点名称
@@ -114,16 +112,8 @@ const baseSiteConfig: SiteConfig = {
 
 	// Favicon 配置
 	// 如果启用了OpenGraph图片功能，数组中需要包含png格式的favicon图标
-	favicon: [
-		{
-			// 图标文件路径
-			src: "/favicon/favicon.ico",
-			// 可选，指定主题 'light' | 'dark'
-			// theme: "light",
-			// 可选，图标大小
-			// sizes: "32x32",
-		},
-	],
+	// TODO: 放入你自己的 favicon 图标（public/favicon/ 下）后在此填入路径，再按需配置 theme/sizes
+	favicon: [],
 
 	// 导航栏配置
 	navbar: {
@@ -158,7 +148,7 @@ const baseSiteConfig: SiteConfig = {
 	},
 
 	// 站点开始日期，用于统计运行天数
-	siteStartDate: "2026-04-27",
+	siteStartDate: "2026-10-03",
 
 	// 站点时区（IANA 时区字符串），用于格式化bangumi、rss里的构建日期时间等等..
 	// 示例："Asia/Shanghai", "UTC", 如果为空，则按照构建服务器的时区进行时区转换

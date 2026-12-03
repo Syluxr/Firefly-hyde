@@ -66,7 +66,6 @@ const DOMAIN_GROUP: Record<string, string> = {
 	footer: "内容",
 	"friends-page": "内容",
 	relationship: "内容",
-	ad: "内容",
 	dynamic: "内容",
 	gallery: "内容",
 	wallpaper: "外观",
@@ -291,7 +290,12 @@ export function AppLayout() {
 		// 高度用 .app-root-layout(global.css):100vh 兜底 + 支持时 100dvh 随移动端地址栏伸缩
 		<Layout className="app-root-layout">
 			{!isMobile && (
-				<Sider style={{ backgroundColor: "var(--semi-color-bg-1)" }}>
+				<Sider
+					style={{
+						backgroundColor: "var(--semi-color-bg-1)",
+						overflowY: "auto",
+					}}
+				>
 					<Nav
 						style={{ height: "100%" }}
 						items={navItems}

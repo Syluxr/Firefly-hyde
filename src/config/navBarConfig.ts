@@ -44,9 +44,6 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 		children: [
 			// 友链
 			LinkPresets.Friends,
-
-			// 留言
-			LinkPresets.Guestbook,
 		],
 	});
 
@@ -227,12 +224,6 @@ export const LinkPresets: Record<string, NavBarLink> = {
 		url: "/friends/",
 		icon: "material-symbols:link-2-rounded",
 		pageKey: "friends",
-	},
-	Guestbook: {
-		name: "留言",
-		url: "/guestbook/",
-		icon: "material-symbols:chat",
-		pageKey: "guestbook",
 	},
 	Dynamic: {
 		name: "动态",

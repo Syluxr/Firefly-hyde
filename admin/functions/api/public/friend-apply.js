@@ -83,16 +83,18 @@ function clip(s, max) {
 function getClientIp(context) {
 	const req = context.request;
 	const h = req.headers;
-	// CF：cf-connecting-ip 由边缘写入、客户端不可伪造，必须优先于可伪造的 x-forwarded-for，
-	// 否则每次伪造不同 XFF 即可绕过 IP 限流。
+	// 可信 IP 来源必须优先于可伪造的请求头，否则每次伪造不同 XFF 即可绕过 IP 限流：
+	//   1. cf-connecting-ip（CF 边缘写入，不可伪造）
+	//   2. context.clientIp（EdgeOne 平台注入，可信）
+	//   3. x-forwarded-for / x-real-ip（客户端可伪造，仅兜底）
 	const cfIp = h.get("cf-connecting-ip");
 	if (cfIp) return cfIp.trim();
+	if (context.clientIp) return String(context.clientIp);
 	const xff = h.get("x-forwarded-for") || h.get("X-Forwarded-For");
 	if (xff) {
 		const first = xff.split(",")[0].trim();
 		if (first) return first;
 	}
-	if (context.clientIp) return String(context.clientIp);
 	const real = h.get("x-real-ip");
 	if (real) return real.trim();
 	return "unknown";

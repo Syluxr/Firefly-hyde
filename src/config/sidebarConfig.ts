@@ -4,8 +4,8 @@ import { applySettings } from "./settings-utils";
 
 /**
  * 侧边栏布局配置
- * 后台「博客配置 → 侧边栏」域：settings/sidebar.json 深合并覆盖
- * （组件级 configId "ad1"/"ad2" 指向 settings/ad.json 的广告位配置）
+ * 后台「博客配置 → 布局 → 组件」域：settings/sidebar.json 深合并覆盖
+ * 左右归属由数组本身决定（leftComponents / rightComponents），组件无位置字段
  */
 const baseSidebarLayoutConfig: SidebarLayoutConfig = {
 	// 是否启用侧边栏功能
@@ -191,8 +191,8 @@ const baseSidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件专属配置
 			specificConfig: {
 				siteInfo: {
-					// 未能识别的构建平台回退显示文本，可自定义
-					unknownBuildPlatform: "EdgeOne",
+					// 未能识别的构建平台回退显示文本，可自定义（当前部署 Cloudflare Workers）
+					unknownBuildPlatform: "Cloudflare",
 				},
 			},
 		},
@@ -226,64 +226,6 @@ const baseSidebarLayoutConfig: SidebarLayoutConfig = {
 			showOnPostPage: true,
 			// 是否在非文章详情页隐藏
 			hideOnNonPostPage: true,
-		},
-		{
-			// 组件类型：广告栏组件 1
-			type: "advertisement",
-			// 是否启用该组件
-			enable: false,
-			// 是否显示组件标题
-			showTitle: false,
-			// 组件位置
-			position: "sticky",
-			// 是否在文章详情页显示
-			showOnPostPage: true,
-			// 组件专属配置（广告内容直接在此配置）
-			specificConfig: {
-				ad: {
-					// TODO: 换成你自己的广告图与链接，然后把本组件上方 enable 改为 true
-					// 图片放到 public/assets/images/ad/ 下，路径以 /assets/... 开头
-					image: {
-						src: "/assets/images/ad/ad-placeholder.webp",
-						alt: "广告横幅",
-						link: "https://your-domain.com",
-						external: true,
-					},
-					// 是否允许关闭广告
-					closable: false,
-					// 显示次数限制，-1为无限制
-					displayCount: -1,
-					// 组件内边距配置
-					padding: {
-						all: "1rem",
-					},
-				},
-			},
-		},
-		{
-			// 组件类型：广告栏组件 2
-			type: "advertisement",
-			// 是否启用该组件
-			enable: false,
-			// 组件位置
-			position: "sticky",
-			// 是否在文章详情页显示
-			showOnPostPage: true,
-			// 组件专属配置（广告内容直接在此配置）
-			specificConfig: {
-				ad: {
-					title: "支持博主",
-					content:
-						"如果您觉得本站内容对您有帮助，欢迎支持我们的创作！您的支持是我们持续更新的动力。",
-					link: {
-						text: "支持一下",
-						url: "about/",
-						external: false,
-					},
-					closable: false,
-					displayCount: -1,
-				},
-			},
 		},
 		{
 			// 组件类型：时间进度组件
@@ -375,8 +317,8 @@ const baseSidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件专属配置
 			specificConfig: {
 				siteInfo: {
-					// 未能识别的构建平台回退显示文本，可自定义
-					unknownBuildPlatform: "EdgeOne",
+					// 未能识别的构建平台回退显示文本，可自定义（当前部署 Cloudflare Workers）
+					unknownBuildPlatform: "Cloudflare",
 				},
 			},
 		},

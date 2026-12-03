@@ -421,14 +421,21 @@ function ObjectListEditor({
 				}
 			>
 				{draft && field.itemSchema
-					? field.itemSchema.map((f) => (
-							<SchemaField
-								key={f.key}
-								field={f}
-								value={getByPath(draft, f.key)}
-								onChange={(v) => setDraft((d) => (d ? setByPath(d, f.key, v) : d))}
-							/>
-						))
+					? field.itemSchema
+							.filter((f) => {
+								// visibleWhenType：仅当当前 type 值在允许列表中才渲染
+								if (!f.visibleWhenType) return true;
+								const typeVal = String(getByPath(draft, "type") ?? "");
+								return f.visibleWhenType.includes(typeVal);
+							})
+							.map((f) => (
+								<SchemaField
+									key={f.key}
+									field={f}
+									value={getByPath(draft, f.key)}
+									onChange={(v) => setDraft((d) => (d ? setByPath(d, f.key, v) : d))}
+								/>
+							))
 					: null}
 			</Modal>
 		</div>
@@ -1202,7 +1209,8 @@ export function SiteConfigPage() {
 				const draft = drafts[d];
 				if (draft) changes[d] = draft;
 			}
-			return configApi.save(changes);
+			// 带上 GET 时的基线 HEAD：期间主分支被推进（他人/本地 git 提交）则服务端 409
+			return configApi.save(changes, undefined, data?.commit);
 		},
 		onSuccess: (res) => {
 			// 刷新基线为当前草稿

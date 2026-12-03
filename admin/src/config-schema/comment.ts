@@ -8,6 +8,17 @@ export const commentSchema: ConfigDomainSchema = {
 	hasForm: true,
 	groups: [
 		{
+			label: "总开关",
+			fields: [
+				{
+					key: "enabled",
+					label: "启用评论区",
+					control: "switch",
+					help: "关闭后全站不渲染评论挂载点，也不加载服务商资源；服务商配置原样保留，重新开启无需重填",
+				},
+			],
+		},
+		{
 			label: "类型",
 			fields: [
 				{
@@ -22,7 +33,7 @@ export const commentSchema: ConfigDomainSchema = {
 						{ label: "Disqus", value: "disqus" },
 						{ label: "Artalk", value: "artalk" },
 					],
-					help: "选择启用的评论系统；下方对应区块才生效",
+					help: "选择启用的评论系统；下方对应区块才生效（总开关关闭时此选择保留但不渲染）",
 				},
 			],
 		},

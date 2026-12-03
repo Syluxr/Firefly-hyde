@@ -177,4 +177,38 @@ export default {
 		}
 		return serveStatic(request, env, pathname);
 	},
+
+	/**
+	 * 每日清理（wrangler.jsonc 的 crons trigger 调用，不进 fetch）：
+	 * 修剪友链申请队列中超过 90 天的非 pending 历史。
+	 * 「访问即清理」（api/friend-applications）覆盖有管理员操作时的常态；
+	 * 这里是兜底：长期无人访问后台时旧历史也会被回收。
+	 * 语义与 api/friend-applications 的 pruneApps 一致（pending 全保留，
+	 * 历史按 updatedAt/createdAt 超 90 天删除，时间戳不可解析的一并删）。
+	 * 未绑定 KV 时静默跳过（该能力降级，不影响博客与后台主流程）。
+	 */
+	async scheduled(_event, env) {
+		const kv = env?.FIREFLY_KV;
+		if (!kv) return;
+		const HISTORY_MS = 90 * 24 * 60 * 60 * 1000;
+		try {
+			const raw = await kv.get("friend_applications_all", { type: "json" });
+			if (!Array.isArray(raw)) return;
+			const now = Date.now();
+			const kept = raw.filter(
+				(a) =>
+					a &&
+					(a.status === "pending" ||
+						Date.parse(a.updatedAt || a.createdAt || "") > now - HISTORY_MS),
+			);
+			if (kept.length !== raw.length) {
+				await kv.put("friend_applications_all", JSON.stringify(kept));
+				console.log(
+					`[worker:scheduled] pruned friend_applications_all ${raw.length} -> ${kept.length}`,
+				);
+			}
+		} catch (err) {
+			console.error("[worker:scheduled] KV cleanup failed:", err);
+		}
+	},
 };

@@ -3,12 +3,12 @@ import Comment from "@/components/comment/index.astro";
 import { commentConfig, dynamicConfig, siteConfig } from "@/config";
 import Layout from "@/layouts/Layout.astro";
 import "@/styles/pages/dynamic-comments.css";
+import { isCommentAvailable } from "@/utils/comment-utils";
 
 if (
 	!siteConfig.pages.dynamic ||
 	dynamicConfig.showComment === false ||
-	!commentConfig.type ||
-	commentConfig.type === "none"
+	!isCommentAvailable(commentConfig)
 ) {
 	return Astro.redirect("/404/");
 }

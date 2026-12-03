@@ -197,23 +197,17 @@ export const siteSchema: ConfigDomainSchema = {
 					danger: "关闭页面后该路由返回 404，导航栏项消失",
 				},
 				{
-					key: "pages.guestbook",
-					label: "留言板",
+					key: "pages.bangumi",
+					label: "番剧计划页（Bangumi）",
 					control: "switch",
 					danger: "关闭页面后该路由返回 404，导航栏项消失",
 				},
 				{
-					key: "pages.bangumi",
-					label: "追番页",
+					key: "pages.anime",
+					label: "追番页（TMDB）",
 					control: "switch",
 					danger: "关闭页面后该路由返回 404，导航栏项消失",
 				},
-					{
-						key: "pages.anime",
-						label: "追番页",
-						control: "switch",
-						danger: "关闭页面后该路由返回 404，导航栏项消失",
-					},
 				{
 					key: "pages.gallery",
 					label: "相册页",
@@ -223,12 +217,6 @@ export const siteSchema: ConfigDomainSchema = {
 				{
 					key: "pages.devices",
 					label: "设备页",
-					control: "switch",
-					danger: "关闭页面后该路由返回 404，导航栏项消失",
-				},
-				{
-					key: "pages.diary",
-					label: "日记页",
 					control: "switch",
 					danger: "关闭页面后该路由返回 404，导航栏项消失",
 				},
@@ -400,7 +388,8 @@ export const siteSchema: ConfigDomainSchema = {
 				{ key: "analytics.googleAnalyticsId", label: "Google Analytics ID", control: "input", placeholder: "G-XXXXXXXX" },
 				{ key: "analytics.microsoftClarityId", label: "Microsoft Clarity ID", control: "input", placeholder: "控制台里的项目 ID" },
 				{ key: "analytics.umamiAnalytics.websiteId", label: "Umami Website ID", control: "input", placeholder: "Umami 站点 UUID" },
-				{ key: "analytics.umamiAnalytics.shareUrl", label: "Umami 分享链接", control: "input", placeholder: "https://…/share/…" },
+				{ key: "analytics.umamiAnalytics.shareId", label: "Umami 分享 ID", control: "input", placeholder: "公开分享链接对应的 Share ID" },
+				{ key: "analytics.umamiAnalytics.shareApiBase", label: "Umami 实例地址", control: "input", placeholder: "自建 Umami 源站根地址（不含 /api）" },
 				{ key: "analytics.umamiAnalytics.scriptUrl", label: "Umami 脚本地址", control: "input", placeholder: "https://…/script.js" },
 				{
 					key: "analytics.umamiAnalytics.trackOutboundLinks",
@@ -462,12 +451,6 @@ export const siteSchema: ConfigDomainSchema = {
 					label: "生成 OG 图片",
 					control: "switch",
 				},
-				{
-					key: "aiSummary.enable",
-					label: "AI 摘要展示",
-					control: "switch",
-					help: "仅控制文章页是否展示摘要卡片；摘要本身由本地脚本预生成",
-				},
 				{ key: "bangumi.userId", label: "Bangumi 用户 ID", control: "input", placeholder: "bgm.tv 用户数字 ID" },
 					{
 						key: "bangumi.mode",
@@ -504,19 +487,7 @@ export const siteSchema: ConfigDomainSchema = {
 						label: "Bilibili UID",
 						control: "input",
 						placeholder: "B站用户数字 UID",
-						help: "追番页数据源；留空且无 TMDB 时显示未配置",
-					},
-					{
-						key: "anime.tmdb.apiKey",
-						label: "TMDB API Key",
-						control: "input",
-						placeholder: "可选，TMDB API Key",
-					},
-					{
-						key: "anime.tmdb.listId",
-						label: "TMDB List ID",
-						control: "input",
-						placeholder: "可选，TMDB 列表 ID",
+						help: "追番页数据源；留空时追番页显示未配置",
 					},
 				{ key: "diary.defaultAvatar", label: "日记默认头像", control: "imageUrl", placeholder: "头像路径或 URL" },
 				{

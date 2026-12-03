@@ -28,6 +28,7 @@ import {
 const DATA_KEY = "image_hosting_config";
 
 // 允许的图片扩展名（与前端 accept/转码产物对齐）
+// 注意：刻意不含 svg——SVG 可携带 <script>，上传后与后台同域部署时会构成同源 XSS 通道
 const EXT_BY_MIME = {
 	"image/jpeg": "jpg",
 	"image/jpg": "jpg",
@@ -35,12 +36,11 @@ const EXT_BY_MIME = {
 	"image/webp": "webp",
 	"image/avif": "avif",
 	"image/gif": "gif",
-	"image/svg+xml": "svg",
 	"image/bmp": "bmp",
 	"image/x-icon": "ico",
 	"image/vnd.microsoft.icon": "ico",
 };
-const EXT_BY_NAME = /\.(jpe?g|png|webp|avif|gif|svg|bmp|ico)$/i;
+const EXT_BY_NAME = /\.(jpe?g|png|webp|avif|gif|bmp|ico)$/i;
 
 const DEFAULT_CONFIG = { provider: "qiniu", enabled: false, maxSizeMB: 10, repoDir: "public/images/uploads/" };
 
@@ -111,8 +111,17 @@ function toPublicUrl(absPath) {
 	return stripped.startsWith("/") ? stripped : `/${stripped}`;
 }
 
+function getKV(context) {
+	// 双平台 KV 探测：Cloudflare 经 context.env.FIREFLY_KV，EdgeOne 经全局变量 firefly_kv
+	const cfKv = context?.env?.FIREFLY_KV;
+	if (cfKv) return cfKv;
+	// biome-ignore lint/correctness/noUndeclaredVariables: firefly_kv 是 EdgeOne KV 绑定的全局变量
+	if (typeof firefly_kv !== "undefined" && firefly_kv) return firefly_kv;
+	return null;
+}
+
 async function readConfig(context) {
-	const kv = context.env?.FIREFLY_KV;
+	const kv = getKV(context);
 	if (!kv) return null;
 	const stored = await kv.get(DATA_KEY, { type: "json" });
 	const config = stored && typeof stored === "object" ? { ...DEFAULT_CONFIG, ...stored } : DEFAULT_CONFIG;
@@ -134,7 +143,7 @@ export async function onRequestPost(context) {
 	if (!config) {
 		return errorResponse(
 			500,
-			"当前部署无法读取图床配置（EdgeOne 云函数无 KV），仓库图片上传仅支持 Cloudflare 部署",
+			"无法读取图床配置：KV 未绑定（FIREFLY_KV / firefly_kv 均不可用），请确认命名空间已绑定且已重新部署",
 		);
 	}
 	if (config.enabled !== true) {
@@ -159,7 +168,7 @@ export async function onRequestPost(context) {
 
 	const ext = resolveExt(body?.name, body?.mime);
 	if (!ext) {
-		return badRequest("不支持的图片格式（仅 png/jpg/webp/avif/gif/svg/bmp/ico）");
+		return badRequest("不支持的图片格式（仅 png/jpg/webp/avif/gif/bmp/ico，不允许 svg）");
 	}
 
 	const repoDir = String(config.repoDir || "public/images/uploads/")

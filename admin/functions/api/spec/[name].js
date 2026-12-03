@@ -1,6 +1,6 @@
 /**
  * GET / PUT /api/spec/<name>
- * 整文件文本页读写通道（Cloud Functions，Node.js 20）：关于 / 留言板 / 页脚 HTML。
+ * 整文件文本页读写通道（Cloud Functions，Node.js 20）：关于 / 页脚 HTML。
  *   GET：fetch CNB raw 读白名单内文件（读 main 分支，push 后即刻可读，不必等构建）。
  *   PUT：把整文件写回并 git push（触发 CNB 流水线重建，约 3-5 分钟生效）。
  *
@@ -10,7 +10,7 @@
  * 零格式变动风险（不复用文章专用的 serializePost，那套会把 spec 的 title 从带引号改成裸值）。
  *
  * 请求体（PUT）：{ content: string, commitMessage?: string }
- * <name> 走白名单（about / guestbook），映射到固定文件名，防任意路径读写。
+ * <name> 走白名单（about / footerHtml），映射到固定文件名，防任意路径读写。
  * name 是纯英文标识符（非文件路径），绕开 catch-all 的中文双重编码坑。
  *
  * 鉴权：middleware.js 只做 cookie 存在性检查（坑 6），此处调 requireAuth 真正验签 JWT。
@@ -24,7 +24,6 @@ import { requireAuth } from "../../_shared/requireAuth.js";
 // footerHtml 指向 src/config/FooterConfig.html 页脚整文件 HTML）。friends.mdx 含 JSX/export，不纳入。
 const SPEC_FILES = {
 	about: "src/content/spec/about.md",
-	guestbook: "src/content/spec/guestbook.md",
 	footerHtml: "src/config/FooterConfig.html",
 };
 

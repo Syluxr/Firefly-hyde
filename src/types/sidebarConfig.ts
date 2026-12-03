@@ -5,7 +5,6 @@ export type WidgetComponentType =
 	| "categories"
 	| "tags"
 	| "sidebarToc"
-	| "advertisement"
 	| "stats"
 	| "calendar"
 	| "music"
@@ -26,8 +25,6 @@ export type WidgetComponentConfig = {
 	position: "top" | "sticky"; // 组件位置：top=固定在顶部，sticky=粘性定位（可滚动）
 	showOnPostPage?: boolean; // 是否在文章详情页显示
 	hideOnNonPostPage?: boolean; // 是否在非文章详情页隐藏
-	/** 广告组件专用：引用 settings/ad.json 的广告位（"ad1" / "ad2"）；命中时优先于 specificConfig.ad 内联配置 */
-	configId?: string;
 	specificConfig?: WidgetSpecificConfig;
 	customProps?: Record<string, unknown>; // 自定义属性，用于扩展组件功能
 };
@@ -38,8 +35,6 @@ export type MobileBottomComponentConfig = {
 	showTitle?: boolean; // 是否显示该组件标题，默认true
 	showOnPostPage?: boolean; // 是否在文章详情页显示
 	hideOnNonPostPage?: boolean; // 是否在非文章详情页隐藏
-	/** 广告组件专用：引用 settings/ad.json 的广告位（"ad1" / "ad2"）；命中时优先于 specificConfig.ad 内联配置 */
-	configId?: string;
 	specificConfig?: WidgetSpecificConfig;
 	customProps?: Record<string, unknown>; // 自定义属性，用于扩展组件功能
 };
@@ -48,7 +43,6 @@ export type MobileBottomComponentConfig = {
 export type WidgetSpecificConfig = {
 	collapseThreshold?: number; // 折叠阈值
 	calendar?: CalendarConfig; // 日历组件专用配置
-	ad?: AdConfig; // 广告组件专用配置
 	siteInfo?: SiteInfoConfig; // 站点信息组件专用配置
 	dynamic?: DynamicWidgetConfig; // 最新动态组件专用配置
 };
@@ -66,24 +60,6 @@ export type SiteInfoConfig = {
 export type CalendarConfig = {
 	// 是否显示年度文章热力图
 	showHeatmap: boolean;
-};
-
-// 广告栏配置
-export type AdConfig = {
-	title?: string; // 广告栏标题
-	content?: string; // 广告栏文本内容
-	image?: { src: string; alt?: string; link?: string; external?: boolean }; // 广告图片
-	link?: { text: string; url: string; external?: boolean }; // 广告链接按钮
-	padding?: {
-		top?: string;
-		right?: string;
-		bottom?: string;
-		left?: string;
-		all?: string;
-	}; // 内边距
-	closable?: boolean; // 是否可关闭
-	displayCount?: number; // 显示次数限制，-1为无限制
-	expireDate?: string; // 过期时间 (ISO 8601 格式)
 };
 
 export type SidebarLayoutConfig = {

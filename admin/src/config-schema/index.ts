@@ -1,5 +1,4 @@
 // 配置域 schema 注册表：P0+P1+P2 全部表单化（JSON 模式全域仍可用）
-import { adSchema } from "./ad";
 import { announcementSchema } from "./announcement";
 import { commentSchema } from "./comment";
 import { coverSchema } from "./cover";
@@ -51,7 +50,6 @@ const FORM_SCHEMAS: ConfigDomainSchema[] = [
 	expressiveCodeSchema,
 	mermaidSchema,
 	plantumlSchema,
-	adSchema,
 	dynamicSchema,
 	gallerySchema,
 	fontSchema,

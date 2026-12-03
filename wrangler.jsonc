@@ -32,6 +32,12 @@
 	// Secret（加密密钥）本身不会被部署删除。
 	"keep_vars": true,
 
+	// 每日清理 cron：UTC 19:00（= 北京时间 03:00）调用 entry.js 的 scheduled 导出，
+	// 修剪 KV 中超过 90 天的友链申请历史（访问即清理之外的兜底；需 Workers Paid 计划）。
+	"triggers": {
+		"crons": ["0 19 * * *"]
+	},
+
 	// 仅声明 KV 绑定名、不写死 namespace id：
 	// wrangler 4.x 部署时会从 Cloudflare 控制台已绑定的同名 FIREFLY_KV 自动继承（type: "inherit"），
 	// 只需在 Cloudflare 控制台绑定一次 FIREFLY_KV 即可，无需在 GitHub Actions 或环境变量中填 id。

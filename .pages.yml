@@ -200,21 +200,6 @@ content:
               format: mdx
             description: MDX 格式（包含 JSX 组件），使用代码模式编辑
 
-      # 留言板
-      - name: guestbook
-        label: 📬 留言板
-        type: file
-        path: src/content/spec/guestbook.md
-        format: yaml-frontmatter
-        fields:
-          - name: title
-            label: 页面标题
-            type: string
-            default: 留言板
-          - name: body
-            label: 正文
-            type: rich-text
-
   # ============================================================
   # ⚙️ 站点设置
   # ============================================================

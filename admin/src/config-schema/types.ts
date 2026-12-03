@@ -39,6 +39,11 @@ export interface ConfigFieldSchema {
 	placeholder?: string;
 	/** textarea 最小行数 */
 	rows?: number;
+	/**
+	 * 仅当同列表中 key="type" 的字段值在指定数组内时才渲染此字段。
+	 * 用于 objectList 行内按组件类型过滤专属配置项。
+	 */
+	visibleWhenType?: string[];
 }
 
 export interface ConfigGroupSchema {

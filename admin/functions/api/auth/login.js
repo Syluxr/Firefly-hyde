@@ -1,20 +1,19 @@
 /**
- * POST /api/auth/login（Cloudflare Pages Functions，Workers 运行时）
+ * POST /api/auth/login（统一后台路由，单文件、零本地 import）
  *
- * 对应 EdgeOne 版 cloud-functions/api/auth/login.js 的 CF 改写：
- *   - EdgeOne 用 node:crypto 的 pbkdf2Sync（Edge Runtime Web Crypto 不支持 PBKDF2 才下沉到
- *     Node 20）；CF 的 Web Crypto 原生支持 PBKDF2 deriveBits，直接走 Web Crypto。
- *   - 存储格式不变：pbkdf2$[sha256$]iter$salt$hash（generate-password-hash.mjs 产物通用）。
- *   - JWT 签发用 _shared/jwt-cf.js（Web Crypto HMAC），与 EdgeOne 版同格式。
+ * 密码与 JWT 全部走 Web Crypto（两平台运行时均支持 PBKDF2 / HMAC-SHA256）：
+ *   - 存储格式不变：pbkdf2$[sha256$]iter$salt$hash（generate-password-hash.mjs 产物通用）
+ *   - JWT 签发内联（与 _shared/jwt.js 同结构：HS256 + base64url + iat/exp），
+ *     零本地 import 保证 EdgeOne 拆分器把它归入 edge-functions（Edge 运行时可访问 KV），
+ *     CF Workers 侧由路由表直接调用，行为不变。
  *
+ * 限流状态写 KV（双平台探测：CF 经 env.FIREFLY_KV，EdgeOne 经全局 firefly_kv）。
  * 鉴权：_middleware.js 白名单放行 /api/auth/login，无需登录即可访问。
  *
  * 请求体：{ username, password }
  * 成功：200 + Set-Cookie（httpOnly JWT，7 天）
  * 失败：401
  */
-
-import { signJwt } from "../../_shared/jwt.js";
 
 const SESSION_COOKIE = "firefly_admin_token";
 const DEFAULT_MAX_AGE = 60 * 60 * 24 * 7; // 7 天
@@ -33,15 +32,53 @@ const RL_WINDOW_MS = 15 * 60 * 1000;
 
 function getClientIp(context) {
 	const h = context.request.headers;
-	// cf-connecting-ip 由边缘写入、客户端不可伪造（优先于可伪造的 x-forwarded-for）
+	// cf-connecting-ip 由 CF 边缘写入、客户端不可伪造（优先）
 	const cfIp = h.get("cf-connecting-ip");
 	if (cfIp) return cfIp.trim();
+	// 平台注入的 clientIp（EdgeOne context）同样可信，必须优先于可伪造的 XFF，
+	// 否则攻击者每次换 XFF 即可绕过限流分桶
+	if (context.clientIp) return String(context.clientIp).trim();
 	const xff = h.get("x-forwarded-for");
 	if (xff) {
 		const first = xff.split(",")[0].trim();
 		if (first) return first;
 	}
 	return "unknown";
+}
+
+function getKV(context) {
+	// 双平台 KV 探测：Cloudflare 经 context.env.FIREFLY_KV，EdgeOne 经全局变量 firefly_kv
+	const cfKv = context?.env?.FIREFLY_KV;
+	if (cfKv) return cfKv;
+	// biome-ignore lint/correctness/noUndeclaredVariables: firefly_kv 是 EdgeOne KV 绑定的全局变量
+	if (typeof firefly_kv !== "undefined" && firefly_kv) return firefly_kv;
+	return null;
+}
+
+// ---------- HS256 JWT 签发（内联；结构与 _shared/jwt.js 一致，同 secret 下互相可验） ----------
+function b64urlEncode(bytes) {
+	let bin = "";
+	for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+	return btoa(bin).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+async function signJwt(payload, secret, ttlSeconds = DEFAULT_MAX_AGE) {
+	const now = Math.floor(Date.now() / 1000);
+	const fullPayload = { ...payload, iat: now, exp: now + ttlSeconds };
+	const header = b64urlEncode(new TextEncoder().encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+	const body = b64urlEncode(new TextEncoder().encode(JSON.stringify(fullPayload)));
+	const signingInput = `${header}.${body}`;
+	const key = await crypto.subtle.importKey(
+		"raw",
+		new TextEncoder().encode(secret),
+		{ name: "HMAC", hash: "SHA-256" },
+		false,
+		["sign"],
+	);
+	const sig = new Uint8Array(
+		await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signingInput)),
+	);
+	return `${signingInput}.${b64urlEncode(sig)}`;
 }
 
 async function hashKey(s) {
@@ -212,7 +249,7 @@ export async function onRequest(context) {
 	const usernameOk = timingSafeEqual(enc.encode(username), enc.encode(expectedUsername));
 
 	// 限流键：IP + 用户名（用户名归一化，避免大小写变体绕过）
-	const kv = env.FIREFLY_KV;
+	const kv = getKV(context);
 	const rlKey = `${RL_PREFIX}${await hashKey(`${getClientIp(context)}|${username.toLowerCase()}`)}`;
 	const rlState = await readFailState(kv, rlKey);
 	if (rlState.count >= RL_MAX_FAILS) {

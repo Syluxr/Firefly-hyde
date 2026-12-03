@@ -1,24 +1,9 @@
 {
-	"mode": "banner",
+	"mode": "none",
 	"playerEnable": false,
 	"src": {
-		"desktop": [
-			"assets/images/DesktopWallpaper/XxSAVD9aTQoQ0bM.webp",
-			"assets/images/DesktopWallpaper/xueshan.webp",
-			"assets/images/DesktopWallpaper/c71ded2207c5c403.webp",
-			"assets/images/DesktopWallpaper/044bdf8a23f7808d.webp",
-			"assets/images/DesktopWallpaper/b1d8c2ec7ddde10a.webp",
-			"assets/images/DesktopWallpaper/28b4291225cba0bd.webp",
-			"assets/images/DesktopWallpaper/e9152079b9e95845.webp"
-		],
-		"mobile": [
-			"assets/images/MobileWallpaper/m1.avif",
-			"assets/images/MobileWallpaper/m2.avif",
-			"assets/images/MobileWallpaper/m3.avif",
-			"assets/images/MobileWallpaper/m4.avif",
-			"assets/images/MobileWallpaper/m5.avif",
-			"assets/images/MobileWallpaper/m6.avif"
-		],
+		"desktop": [],
+		"mobile": [],
 		"playerUrl": []
 	},
 	"common": {

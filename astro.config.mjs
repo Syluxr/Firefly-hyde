@@ -54,6 +54,7 @@ import { remarkPlantuml } from "./src/plugins/remark-plantuml.js";
 import { remarkReadingTime } from "./src/plugins/remark-reading-time.mjs";
 import { remarkWikiLink } from "./src/plugins/remark-wiki-link.js";
 import { collectUsedFontCssVars } from "./src/utils/fontHelper";
+import { isCommentAvailable } from "./src/utils/comment-utils";
 
 if (process.env.NODE_ENV === "development") {
 	setMaxListeners(20);
@@ -256,9 +257,6 @@ export default defineConfig({
 				if (pathname === "/friends/" && !siteConfig.pages.friends) {
 					return false;
 				}
-				if (pathname === "/guestbook/" && !siteConfig.pages.guestbook) {
-					return false;
-				}
 				if (pathname === "/booknav/" && !siteConfig.pages.booknav) {
 					return false;
 				}
@@ -278,8 +276,7 @@ export default defineConfig({
 				if (
 					pathname === "/dynamic/comments/" &&
 					(dynamicConfig.showComment === false ||
-						!commentConfig.type ||
-						commentConfig.type === "none")
+						!isCommentAvailable(commentConfig))
 				) {
 					return false;
 				}

@@ -8,6 +8,7 @@ import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import "@/styles/pages/common.css";
 import "@/styles/pages/dynamic.css";
+import { isCommentAvailable } from "@/utils/comment-utils";
 import { url } from "@/utils/url-utils";
 
 if (!siteConfig.pages.dynamic) {
@@ -19,9 +20,7 @@ const description =
 	dynamicConfig.description || i18n(I18nKey.dynamicDescription);
 const itemsPerPage = Math.max(1, dynamicConfig.itemsPerPage ?? 10);
 const showInlineComments = Boolean(
-	dynamicConfig.showComment !== false &&
-		commentConfig.type &&
-		commentConfig.type !== "none",
+	dynamicConfig.showComment !== false && isCommentAvailable(commentConfig),
 );
 const dataUrl = dynamicConfig.apiUrl?.startsWith("http")
 	? dynamicConfig.apiUrl

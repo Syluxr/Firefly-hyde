@@ -15,10 +15,13 @@
 #
 # Cloudflare 控制台侧（只需配置一次，后续部署自动保留，无需写进 GitHub Actions 或仓库）：
 #   - 环境变量（Text / Secret 均可）：wrangler.jsonc 已开启 keep_vars: true，部署不清空
+#     后台「构建记录」（BUILDS_SOURCE=cf/auto）建议显式配 CF_WORKER_NAME=firefly-hyde，
+#     否则按仓库名猜测的 Pages 项目读不到时会回退读 Worker 部署记录
 #   - KV 绑定：绑定名 FIREFLY_KV（wrangler.jsonc 已声明无 id 占位，部署自动继承控制台现有绑定）
+#   - 每日清理 cron：wrangler.jsonc triggers.crons（UTC 19:00）自动调用 entry.js scheduled，无需额外配置
 #
 # 构建链路（与 DEPLOYMENT.md §3C 一致）：
-#   pnpm deploy:workers（gen-functions → CF_WORKERS=1 构建 → admin-cf 组装 → KV 注入 → wrangler deploy）
+#   pnpm deploy:workers（gen-routes → CF_WORKERS=1 构建 → 组装 admin → KV 注入 → wrangler deploy）
 #   → pnpm verify-deploy-cf
 #
 # 注：Track B（CF Pages）版本则用 pnpm build:cf + pnpm deploy:cf（需 CF_PAGES_PROJECT），此处不混用。

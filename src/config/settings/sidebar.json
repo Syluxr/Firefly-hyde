@@ -97,7 +97,7 @@
 			"showOnPostPage": false,
 			"specificConfig": {
 				"siteInfo": {
-					"unknownBuildPlatform": "EdgeOne"
+					"unknownBuildPlatform": "Cloudflare"
 				}
 			}
 		},
@@ -119,21 +119,6 @@
 			"position": "sticky",
 			"showOnPostPage": true,
 			"hideOnNonPostPage": true
-		},
-		{
-			"type": "advertisement",
-			"enable": false,
-			"showTitle": false,
-			"position": "sticky",
-			"showOnPostPage": true,
-			"configId": "ad1"
-		},
-		{
-			"type": "advertisement",
-			"enable": false,
-			"position": "sticky",
-			"showOnPostPage": true,
-			"configId": "ad2"
 		},
 		{
 			"type": "schedule",
@@ -190,7 +175,7 @@
 			"showOnPostPage": true,
 			"specificConfig": {
 				"siteInfo": {
-					"unknownBuildPlatform": "EdgeOne"
+					"unknownBuildPlatform": "Cloudflare"
 				}
 			}
 		},

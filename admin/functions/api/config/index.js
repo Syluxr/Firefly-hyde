@@ -22,15 +22,16 @@
  * 鉴权：middleware.js 只做 cookie 存在性检查（坑 6），此处调 requireAuth 真正验签 JWT。
  */
 
-import { CnbError, getRaw } from "../../_shared/cnb.js";
+import { CnbError, getHeadCommit, getRaw } from "../../_shared/cnb.js";
 import { commitAndPush, GitOpError, writeRepoFile } from "../../_shared/git.js";
 import { requireAuth } from "../../_shared/requireAuth.js";
 import { jsonResponse } from "../../_shared/response.js";
 
 const SETTINGS_DIR = "src/config/settings";
 
-// 配置域白名单：域名 = settings/ 目录下 JSON 文件名 = API key（22 个，以目录实际文件为准）。
+// 配置域白名单：域名 = settings/ 目录下 JSON 文件名 = API key（21 个，以目录实际文件为准）。
 // 中文名用于默认 commit message「配置: 更新 <域中文名列表>」。
+// 「广告」域（ad.json）已随内置广告功能整体下线，不再是合法域。
 const DOMAINS = {
 	site: "站点",
 	sidebar: "侧边栏",
@@ -50,7 +51,6 @@ const DOMAINS = {
 	"expressive-code": "代码高亮",
 	mermaid: "Mermaid",
 	plantuml: "PlantUML",
-	ad: "广告",
 	dynamic: "动态页",
 	gallery: "相册",
 	font: "字体",
@@ -72,7 +72,7 @@ const RULES = {
 		site_url: "string",
 		description: "string",
 		keywords: "array",
-		lang: { enum: ["zh_CN", "zh_TW", "en", "ja", "ru"] },
+		lang: { enum: ["zh_CN", "zh_TW", "en", "ja", "ko", "ru"] },
 		themeColor: "object",
 		"themeColor.hue": { number: [0, 360] },
 		"themeColor.fixed": "boolean",
@@ -147,6 +147,7 @@ const RULES = {
 		link: "object",
 	},
 	comment: {
+		enabled: "boolean",
 		type: { enum: ["none", "twikoo", "waline", "giscus", "disqus", "artalk"] },
 	},
 	cover: {
@@ -200,15 +201,6 @@ const RULES = {
 		server: "string",
 		lightTheme: "string",
 		darkTheme: "string",
-	},
-	ad: {
-		// TS 层按 key 断言导出（adSettings.ad1 / adSettings.ad2）
-		"!ad1": "object",
-		"!ad2": "object",
-		"ad1.closable": "boolean",
-		"ad2.closable": "boolean",
-		"ad1.displayCount": "number",
-		"ad2.displayCount": "number",
 	},
 	dynamic: {
 		title: "string",
@@ -323,23 +315,109 @@ function serialize(data) {
 	return `${JSON.stringify(data, null, "\t")}\n`;
 }
 
+// ---------- 侧栏组件位置规则（后台表单与原始 JSON 共用同一份） ----------
+// 左右归属只由数组本身决定（leftComponents / rightComponents），组件对象里没有位置字段。
+// 这里按「当前仓库实际存在的归属」列出允许的组件类型：不在某侧清单里的组件不允许写进该侧，
+// 因此后台无法把只有左侧实现的组件挪到右侧。
+const LEFT_WIDGET_TYPES = [
+	"profile",
+	"announcement",
+	"music",
+	"categories",
+	"tags",
+	"quoteOfTheDay",
+	"umamiStats",
+	"relationship",
+];
+const RIGHT_WIDGET_TYPES = [
+	"timeGreeting",
+	"dynamic",
+	"weather",
+	"stats",
+	"siteInfo",
+	"calendar",
+	"sidebarToc",
+	"schedule",
+];
+// 移动端底部组件不限左右归属，允许任一侧组件，但不允许已下线的广告组件
+const MOBILE_WIDGET_TYPES = [...LEFT_WIDGET_TYPES, ...RIGHT_WIDGET_TYPES];
+const SIDEBAR_WIDGET_SLOTS = [
+	["leftComponents", LEFT_WIDGET_TYPES],
+	["rightComponents", RIGHT_WIDGET_TYPES],
+	["mobileBottomComponents", MOBILE_WIDGET_TYPES],
+];
+
+// 校验侧栏三个组件数组：类型必须在对应侧清单内（广告组件已下线，任何一侧都不接受）
+function checkSidebarComponents(data) {
+	const errors = [];
+	for (const [slot, allowed] of SIDEBAR_WIDGET_SLOTS) {
+		const rows = data[slot];
+		if (!Array.isArray(rows)) continue;
+		rows.forEach((row, index) => {
+			const type = isPlainObject(row) ? row.type : undefined;
+			if (typeof type !== "string") {
+				errors.push(`sidebar.${slot}[${index}] 缺少组件类型`);
+				return;
+			}
+			if (!allowed.includes(type)) {
+				errors.push(
+					`sidebar.${slot}[${index}] 组件类型「${type}」不能放在这一侧（可选：${allowed.join(" / ")}）`,
+				);
+			}
+		});
+	}
+	return errors;
+}
+
+// 读侧清洗：剔除旧快照里已下线的广告组件行、已移除的留言板开关，
+// 让后台表单拿到的就是可直接回写的干净文档（前台构建期同样按旧键忽略）。
+function sanitizeDomain(name, data) {
+	if (!isPlainObject(data)) return data;
+	if (name === "sidebar") {
+		const next = { ...data };
+		for (const [slot] of SIDEBAR_WIDGET_SLOTS) {
+			if (!Array.isArray(next[slot])) continue;
+			next[slot] = next[slot].filter(
+				(row) => !(isPlainObject(row) && row.type === "advertisement"),
+			);
+		}
+		return next;
+	}
+	if (name === "site") {
+		// pages.guestbook 已移除：旧文档里的键不再回写，避免保存时把废弃开关带回去
+		if (!isPlainObject(data.pages) || !Object.hasOwn(data.pages, "guestbook")) {
+			return data;
+		}
+		const pages = { ...data.pages };
+		delete pages.guestbook;
+		return { ...data, pages };
+	}
+	return data;
+}
+
+
 // GET：并行读 22 个域，单域失败不影响整体
 async function handleGet(context) {
 	const auth = await requireAuth(context);
 	if (auth instanceof Response) return auth;
 
 	const names = Object.keys(DOMAINS);
-	const results = await Promise.all(
-		names.map(async (name) => {
-			try {
-				const raw = await getRaw(context.env, `${SETTINGS_DIR}/${name}.json`);
-				return [name, JSON.parse(raw), null];
-			} catch (err) {
-				const message = err instanceof CnbError ? err.message : `解析 ${name}.json 失败`;
-				return [name, null, message];
-			}
-		}),
-	);
+	// 并行读 22 个域 + 主分支 HEAD commit（best-effort，失败为 null 不阻塞）：
+	// commit 作为 PUT 的乐观并发基线（baseCommit），防多标签页/本地 git 静默互相覆盖
+	const [results, commit] = await Promise.all([
+		Promise.all(
+			names.map(async (name) => {
+				try {
+					const raw = await getRaw(context.env, `${SETTINGS_DIR}/${name}.json`);
+					return [name, JSON.parse(raw), null];
+				} catch (err) {
+					const message = err instanceof CnbError ? err.message : `解析 ${name}.json 失败`;
+					return [name, null, message];
+				}
+			}),
+		),
+		getHeadCommit(context.env),
+	]);
 
 	const domains = {};
 	const errors = {};
@@ -349,6 +427,7 @@ async function handleGet(context) {
 	}
 	const payload = { domains };
 	if (Object.keys(errors).length > 0) payload.errors = errors;
+	if (commit) payload.commit = commit;
 	return jsonResponse(payload, { cache: "no-store" });
 }
 
@@ -401,12 +480,22 @@ async function handlePut(context) {
 		(typeof body.commitMessage === "string" && body.commitMessage.trim()) ||
 		`配置: 更新 ${names.map((name) => DOMAINS[name]).join("、")}`;
 
+	// 乐观并发控制：前端带上 GET 时拿到的基线 commit（baseCommit）；
+	// 若主分支在读取后前进过（他人/本地 git 提交过），直接 409 而非静默覆盖
+	const baseCommit =
+		typeof body.baseCommit === "string" && body.baseCommit.trim() ? body.baseCommit.trim() : undefined;
+
 	try {
-		const result = await commitAndPush(context.env, message, async (dir) => {
-			for (const name of names) {
-				await writeRepoFile(dir, `${SETTINGS_DIR}/${name}.json`, serialize(changes[name]));
-			}
-		});
+		const result = await commitAndPush(
+			context.env,
+			message,
+			async (dir) => {
+				for (const name of names) {
+					await writeRepoFile(dir, `${SETTINGS_DIR}/${name}.json`, serialize(changes[name]));
+				}
+			},
+			{ expectHead: baseCommit },
+		);
 		return jsonResponse(
 			{ ok: true, domains: names, commit: result.commitOid, branch: result.branch },
 			{ cache: "no-store" },

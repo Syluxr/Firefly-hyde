@@ -12,7 +12,7 @@
 	],
 	"lang": "zh_CN",
 	"timezone": "Asia/Shanghai",
-	"siteStartDate": "2026-04-27",
+	"siteStartDate": "2026-10-03",
 	"themeColor": {
 		"hue": 270,
 		"fixed": false,
@@ -35,14 +35,9 @@
 		"followTheme": false,
 		"navbarMode": "dynamic"
 	},
-	"favicon": [
-		{
-			"src": "/favicon/favicon.ico"
-		}
-	],
+	"favicon": [],
 	"pages": {
 		"friends": true,
-		"guestbook": true,
 		"dynamic": true,
 		"projects": true,
 		"gallery": true,
@@ -115,11 +110,11 @@
 		"googleAnalyticsId": "",
 		"microsoftClarityId": "",
 		"umamiAnalytics": {
-			"websiteId": "",
-			"scriptUrl": "",
+			"websiteId": "eb191afb-b168-4684-b96b-3a2b4081bd93",
+			"scriptUrl": "https://cloud.umami.is/script.js",
 			"replaysScriptUrl": "",
-			"shareId": "",
-			"shareApiBase": "",
+			"shareId": "RZI6UVlNhLUTQXUE",
+			"shareApiBase": "https://cloud.umami.is/analytics/us",
 			"historicalStats": {
 				"visitors": 0,
 				"pageviews": 0

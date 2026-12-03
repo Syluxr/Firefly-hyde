@@ -22,7 +22,6 @@ const NAVBAR_DEFAULT_NAMES: Record<string, I18nKey> = {
 	标签: I18nKey.tags,
 	系列: I18nKey.series,
 	友链: I18nKey.friends,
-	留言: I18nKey.guestbook,
 	动态: I18nKey.dynamic,
 	项目: I18nKey.projects,
 	相册: I18nKey.gallery,

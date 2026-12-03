@@ -405,7 +405,7 @@ async function ghJson(token, url, opts = {}, actionLabel = "GitHub API 写入") 
 	return await res.json();
 }
 
-async function commitAndPushViaGitHubApi(gh, cfg, commitMessage, mutate) {
+async function commitAndPushViaGitHubApi(gh, cfg, commitMessage, mutate, expectHead) {
 	if (!cfg.token) {
 		throw new GitOpError(500, "服务器缺少 CNB_TOKEN（GitHub PAT）配置");
 	}
@@ -426,6 +426,14 @@ async function commitAndPushViaGitHubApi(gh, cfg, commitMessage, mutate) {
 		const headOid = refData?.object?.sha;
 		if (!headOid) {
 			throw new GitOpError(502, `无法解析分支 ${cfg.branch} 的 HEAD SHA`);
+		}
+		// 乐观并发控制（CAS）：调用方提供基线 HEAD（expectHead）时，首次读取即校验，
+		// 不匹配直接 409，避免把别人（本地 git / 另一标签页）刚推的提交静默覆盖
+		if (expectHead && attempt === 0 && headOid !== expectHead) {
+			throw new GitOpError(
+				409,
+				`仓库主分支已被他人更新（HEAD 已从 ${String(expectHead).slice(0, 7)} 前进），请刷新数据后重试`,
+			);
 		}
 		const headCommit = await ghJson(
 			cfg.token,
@@ -569,14 +577,16 @@ async function commitAndPushViaGitHubApi(gh, cfg, commitMessage, mutate) {
  * @param {Record<string,string|undefined>} env
  * @param {string} commitMessage 提交信息（中文），skipBuild 时调用方自行加 [skip build] 前缀
  * @param {(repo: object) => Promise<void>} mutate 变更回调（repo.read/write/delete）
+ * @param {{ expectHead?: string }} [opts] expectHead：基线 HEAD commit（乐观并发控制）。
+ *   提供且与当前 HEAD 不一致时抛 GitOpError(409)，防止静默覆盖他人提交；缺省不校验。
  * @returns {Promise<{ commitOid: string, branch: string }>}
  */
-export async function commitAndPush(env, commitMessage, mutate) {
+export async function commitAndPush(env, commitMessage, mutate, opts = {}) {
 	const cfg = resolveConfig(env);
 	const gh = cfg.remoteUrl ? parseGitHubOwnerRepo(cfg.remoteUrl) : null;
 	if (gh) {
 		try {
-			return await commitAndPushViaGitHubApi(gh, cfg, commitMessage, mutate);
+			return await commitAndPushViaGitHubApi(gh, cfg, commitMessage, mutate, opts.expectHead);
 		} catch (err) {
 			if (err instanceof GitOpError) throw err;
 			const msg = err && err.message ? err.message : String(err);
@@ -613,6 +623,14 @@ export async function commitAndPush(env, commitMessage, mutate) {
 			dir,
 			oid: await git.resolveRef({ fs, dir, ref: branchRef }),
 		});
+
+		// 乐观并发控制（CAS）：基线 HEAD 不匹配时中止，防止静默覆盖他人提交
+		if (opts.expectHead && headCommit.oid !== opts.expectHead) {
+			throw new GitOpError(
+				409,
+				`仓库主分支已被他人更新（HEAD 已从 ${String(opts.expectHead).slice(0, 7)} 前进），请刷新数据后重试`,
+			);
+		}
 
 		// 2) 核心写事务（门面 + 增量树 + commit + 本地 ref）
 		const { commitOid } = await applyChangesAndCommit({
