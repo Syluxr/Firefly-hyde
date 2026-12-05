@@ -1,8 +1,8 @@
 {
-	"title": "Lzvior",
-	"subtitle": "孤光立夜，既入幽微。",
-	"site_url": "https://blog.mourn.top",
-	"description": "日常心得和简便方法分享",
+	"title": "My Blog",
+	"subtitle": "这里填站点副标题",
+	"site_url": "https://your-domain.com",
+	"description": "这里填站点描述，会用于 SEO 和社交分享卡片。",
 	"keywords": [
 		"个人博客",
 		"Astro",
@@ -33,9 +33,7 @@
 		"widthFull": true,
 		"menuAlign": "center",
 		"followTheme": false,
-		"navbarMode": "dynamic",
-		"stickyNavbar": true,
-		"followProfileAvatar": true
+		"navbarMode": "dynamic"
 	},
 	"favicon": [],
 	"faviconFollowNavbar": true,
