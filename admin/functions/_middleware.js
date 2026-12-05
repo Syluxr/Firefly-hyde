@@ -1,21 +1,16 @@
 /**
- * Cloudflare Pages 全局中间件（对应 EdgeOne 版 admin/middleware.js 的 CF 改写）
+ * 独立服务器全局中间件（由 admin/server.mjs 加载，与 EdgeOne 版 admin/edgeone/middleware.js 对齐）
  *
- * 行为与 EdgeOne 版保持一致（两平台鉴权链路对齐）：
- *   1. 非 /api/* 路径（静态资源 / SPA）直接放行
- *   2. /api/* 中，白名单（登录、登出、公开只读）放行；其余要求请求带会话 Cookie，否则 401
- *   真正的 JWT 验签由各受保护函数内部完成（需 env.JWT_SECRET）——与 EdgeOne 版
- *   「middleware 只做 Cookie 存在性检查」的架构决策一致（坑 6）。
- *
- * 与 EdgeOne 版的差异：
- *   - Pages 的 _middleware.js 作用于全站路由，需自行对非 /api/* 放行
- *   - 导出形态为 `middleware(context, next)`（EdgeOne 是 `middleware(context)` + next()）
- *   - CF 中间件可访问 env，但为两平台行为一致，仍不做验签
+ * 行为与 EdgeOne 版保持一致：
+ *   1. 非 /api/* 路径或静态 JSON（/api/*.json）直接放行
+ *   2. /api/* 中，白名单（登录、登出、公开只读、健康检查）放行；其余要求请求带会话 Cookie，否则 401
+ *   3. 真正的 JWT 验签由各受保护函数内部完成（需 env.JWT_SECRET）
  */
 
-const PUBLIC_PATHS = ["/api/auth/login", "/api/auth/logout", "/api/public/"];
+const PUBLIC_PATHS = ["/api/auth/login", "/api/auth/logout", "/api/public/", "/api/health"];
 
 function isPublic(pathname) {
+	if (pathname.endsWith(".json")) return true;
 	return PUBLIC_PATHS.some((p) => (p.endsWith("/") ? pathname.startsWith(p) : pathname === p));
 }
 
@@ -73,9 +68,7 @@ export async function middleware(context, next) {
 }
 
 /**
- * Cloudflare Pages Functions 中间件标准入口（Track B）：
- * Pages 运行时只识别 `onRequest(context)`（通过 `context.next()` 继续），
- * 不识别 `middleware(context, next)`；此处转调实现 Track B / Track C 共用同一套鉴权逻辑。
+ * 标准入口（供独立服务器 admin/server.mjs 调用）
  */
 export async function onRequest(context) {
 	return middleware(context, () => context.next());

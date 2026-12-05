@@ -23,9 +23,9 @@ const LIMITS = {
 };
 
 function getKV(context) {
-	// 双平台 KV 探测：Cloudflare 经 context.env.FIREFLY_KV，EdgeOne 经全局变量 firefly_kv
-	const cfKv = context?.env?.FIREFLY_KV;
-	if (cfKv) return cfKv;
+	// 双运行时 KV 探测：独立服务器经 context.env.FIREFLY_KV，EdgeOne 经全局变量 firefly_kv
+	const envKv = context?.env?.FIREFLY_KV;
+	if (envKv) return envKv;
 	// biome-ignore lint/correctness/noUndeclaredVariables: firefly_kv 是 EdgeOne KV 绑定的全局变量
 	if (typeof firefly_kv !== "undefined" && firefly_kv) return firefly_kv;
 	return null;
@@ -84,19 +84,19 @@ function getClientIp(context) {
 	const req = context.request;
 	const h = req.headers;
 	// 可信 IP 来源必须优先于可伪造的请求头，否则每次伪造不同 XFF 即可绕过 IP 限流：
-	//   1. cf-connecting-ip（CF 边缘写入，不可伪造）
-	//   2. context.clientIp（EdgeOne 平台注入，可信）
-	//   3. x-forwarded-for / x-real-ip（客户端可伪造，仅兜底）
-	const cfIp = h.get("cf-connecting-ip");
-	if (cfIp) return cfIp.trim();
+	//   1. eo-connecting-ip（EdgeOne 边缘加速写入，不可伪造）
+	//   2. context.clientIp（EdgeOne / 独立服务器注入，可信）
+	//   3. x-real-ip / x-forwarded-for（Nginx 回源 / 兜底）
+	const eoIp = h.get("eo-connecting-ip");
+	if (eoIp) return eoIp.trim();
 	if (context.clientIp) return String(context.clientIp);
+	const real = h.get("x-real-ip");
+	if (real) return real.trim();
 	const xff = h.get("x-forwarded-for") || h.get("X-Forwarded-For");
 	if (xff) {
 		const first = xff.split(",")[0].trim();
 		if (first) return first;
 	}
-	const real = h.get("x-real-ip");
-	if (real) return real.trim();
 	return "unknown";
 }
 

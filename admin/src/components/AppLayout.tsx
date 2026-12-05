@@ -27,6 +27,7 @@ import {
 	SideSheet,
 	Toast,
 } from "@douyinfe/semi-ui";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import {
 	useCallback,
@@ -149,6 +150,29 @@ export function AppLayout() {
 	const location = useLocation();
 	const { session, logout } = useAuth();
 	const isMobile = useIsMobile();
+	const { data: favicons } = useQuery({
+		queryKey: ["site-favicons"],
+		queryFn: async ({ signal }): Promise<{ src: string; theme?: string }[]> => {
+			const response = await fetch("/site-favicons.json", { signal });
+			if (!response.ok) throw new Error("无法读取站点图标");
+			return response.json();
+		},
+		retry: false,
+	});
+	const [prefersDark, setPrefersDark] = useState(
+		() => window.matchMedia("(prefers-color-scheme: dark)").matches,
+	);
+	useEffect(() => {
+		const media = window.matchMedia("(prefers-color-scheme: dark)");
+		const onChange = () => setPrefersDark(media.matches);
+		media.addEventListener("change", onChange);
+		return () => media.removeEventListener("change", onChange);
+	}, []);
+	const favicon = favicons?.reduce<string | undefined>((src, icon) => {
+		return !icon.theme || icon.theme === (prefersDark ? "dark" : "light")
+			? icon.src
+			: src;
+	}, undefined);
 	// 移动端抽屉导航开关(桌面不渲染抽屉,该状态无效)
 	const [navOpen, setNavOpen] = useState(false);
 	const [dark, setDark] = useState(
@@ -261,8 +285,9 @@ export function AppLayout() {
 		// AuthProvider.logout 内部已 try/finally 兜底,失败也会清 session
 		await logout();
 		Toast.success("已退出登录");
-		navigate("/login", { replace: true });
-	}, [logout, navigate]);
+		// 退出后返回博客首页,而不是登录页
+		window.location.href = "/";
+	}, [logout]);
 
 	const handleSelect = useCallback(
 		({ itemKey }: { itemKey: string | number }) => {
@@ -302,7 +327,23 @@ export function AppLayout() {
 						selectedKeys={selectedKeys}
 						openKeys={openKeys}
 						onOpenChange={handleOpenChange}
-						header={{ text: "Firefly 管理后台" }}
+						header={{
+							logo: (
+								<svg
+									width="22"
+									height="22"
+									viewBox="0 0 24 24"
+									fill="none"
+									aria-hidden="true"
+								>
+									<path
+										d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"
+										fill="var(--semi-color-primary)"
+									/>
+								</svg>
+							),
+							text: "Firefly 管理后台",
+						}}
 						footer={{ collapseButton: true }}
 						onSelect={handleSelect}
 					/>
@@ -320,14 +361,13 @@ export function AppLayout() {
 				}}
 			>
 				<Header
+					className="admin-glass-header"
 					style={{
 						display: "flex",
 						alignItems: "center",
 						justifyContent: isMobile ? "space-between" : "flex-end",
 						padding: isMobile ? "12px 16px" : "12px 24px",
 						gap: 12,
-						backgroundColor: "var(--semi-color-bg-1)",
-						borderBottom: "1px solid var(--semi-color-border)",
 					}}
 				>
 					{isMobile ? (
@@ -347,7 +387,7 @@ export function AppLayout() {
 							onClick={toggleTheme}
 							aria-label="切换主题"
 						/>
-						<Avatar size="extra-small" color="light-blue">
+						<Avatar size="extra-small" color="light-blue" src={favicon}>
 							{session?.username?.[0]?.toUpperCase() ?? "U"}
 						</Avatar>
 						{isMobile ? null : (

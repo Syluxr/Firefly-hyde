@@ -81,20 +81,22 @@
 <style>
     .scroll-progress-bar {
         position: fixed;
+        /* 固定在视口最顶端，位于导航栏（z-index 80）之上 */
         top: 0;
         left: 0;
-        height: 2px;
+        height: 2.5px;
         width: 0;
+        /* 参考节目的渐变进度色，但取自本站主题色，避免与配色冲突 */
         background: linear-gradient(
-            107deg,
-            rgb(255, 182, 133) -30.6%,
-            rgb(255, 111, 29) -1.11%,
-            rgb(252, 181, 232) 39.14%,
-            rgb(135, 148, 255) 73.35%,
-            rgb(60, 112, 255) 97.07%,
-            rgb(60, 112, 255) 118.97%
+            90deg,
+            color-mix(in oklch, var(--primary) 62%, #ffb685) 0%,
+            var(--primary) 52%,
+            color-mix(in oklch, var(--primary) 58%, #87b0ff) 100%
         );
-        z-index: 9999;
+        box-shadow: 0 0 6px color-mix(in oklch, var(--primary) 45%, transparent);
+        /* 高于导航栏的 z-80，始终显示在页面最顶层 */
+        z-index: 10000;
+        border-radius: 0 9999px 9999px 0;
         pointer-events: none;
     }
 </style>

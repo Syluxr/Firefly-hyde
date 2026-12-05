@@ -2,16 +2,16 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
-// Vite 配置：React 18 + Semi Design（统一管理后台，兼容 Cloudflare 与 EdgeOne）
-// - 使用 HashRouter，无需 SPA 路由重写
+// Vite 配置：React 18 + Semi Design（管理后台，适配 EdgeOne Pages 与独立服务器）
+// - 使用 HashRouter，无需复杂 SPA 路由重写
 // - base: "/admin/" 将 admin 合并进主博客 /admin 子路径部署
-// - dev 时通过 proxy 转发 /api/* 到本地后端（支持 VITE_API_BASE；默认 8787 适配 wrangler dev，
-//   Cloudflare Pages 本地可设 http://localhost:8788，EdgeOne 本地可设 http://localhost:9000）
+// - dev 时通过 proxy 转发 /api/* 到本地后端（支持 VITE_API_BASE；默认 8788 适配 admin/server.mjs，
+//   EdgeOne 本地可设 http://localhost:8088）
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, __dirname, "");
 	const apiTarget =
 		(process.env.VITE_API_BASE || env.VITE_API_BASE || "").trim() ||
-		"http://localhost:8787";
+		"http://localhost:8788";
 
 	return {
 		base: "/admin/",

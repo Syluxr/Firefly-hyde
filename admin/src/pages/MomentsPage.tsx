@@ -30,7 +30,7 @@ import { useCallback, useMemo, useState } from "react";
 import { PhotoView } from "react-photo-view";
 import { type Moment, momentsApi, type SaveMomentPayload } from "@/api/moments";
 import { AdminPhotoProvider } from "@/components/AdminPhotoProvider";
-import { QiniuUpload } from "@/components/QiniuUpload";
+import { ImageUpload } from "@/components/ImageUpload";
 import { useModalProps } from "@/hooks/useModalProps";
 import { usePageShell } from "@/hooks/usePageShell";
 
@@ -458,9 +458,9 @@ export function MomentsPage() {
 								style={{ width: isMobile ? "100%" : 420 }}
 							/>
 							<Button onClick={handleAddImage}>添加</Button>
-							<QiniuUpload onUploaded={addImageUrl} showUploadList={false}>
+							<ImageUpload onUploaded={addImageUrl} showUploadList={false}>
 								<Button icon={<IconUpload />}>上传</Button>
-							</QiniuUpload>
+							</ImageUpload>
 						</Space>
 						{editor.images.length > 0 ? (
 							// 缩略图套 AdminPhotoProvider 预览(与全后台统一);删除按钮留在

@@ -41,7 +41,9 @@ export function resolveCommentFeedBackend(config?: CommentConfig | null): {
 	provider: "Twikoo" | "Waline";
 	server: string;
 } | null {
-	if (!isCommentAvailable(config)) return null;
+	// 先走 type predicate 收窄类型，再判总开关（isCommentAvailable 返回 boolean，不收窄）
+	if (!isCommentProviderSelected(config)) return null;
+	if (!resolveCommentEnabled(config)) return null;
 	if (config.type === "waline") {
 		const server = config.waline?.serverURL?.trim();
 		return server ? { provider: "Waline", server } : null;

@@ -392,7 +392,8 @@
 	letter-spacing: 0.01em;
 }
 
-.site-footer__records a {
+.site-footer__records a,
+.site-footer__records > span {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.3rem;

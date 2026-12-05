@@ -115,6 +115,10 @@ const baseSiteConfig: SiteConfig = {
 	// TODO: 放入你自己的 favicon 图标（public/favicon/ 下）后在此填入路径，再按需配置 theme/sizes
 	favicon: [],
 
+	// 标签页图标（favicon）是否跟随导航栏头像（后台「博客配置 → 站点 → 导航栏」开关）
+	// 开启后 favicon 用导航栏头像的当前来源（个人资料头像或 navbar.logo），关闭则使用 favicon 列表配置
+	faviconFollowNavbar: false,
+
 	// 导航栏配置
 	navbar: {
 		// 导航栏Logo
@@ -145,6 +149,8 @@ const baseSiteConfig: SiteConfig = {
 		// "fixed"：固定在顶部常显
 		// "dynamic"：固定在顶部，下滑隐藏、轻微上滑显示
 		navbarMode: "dynamic",
+		// 导航栏 Logo 是否跟随「个人资料」头像（profileConfig.avatar），亮暗色共用该头像
+		followProfileAvatar: false,
 	},
 
 	// 站点开始日期，用于统计运行天数

@@ -166,13 +166,25 @@ export const siteSchema: ConfigDomainSchema = {
 					control: "switch",
 				},
 				{
+					key: "navbar.followProfileAvatar",
+					label: "Logo 跟随个人资料头像",
+					control: "switch",
+					help: "开启后导航栏头像与「个人资料」域的头像保持一致（亮暗色共用）",
+				},
+				{
+					key: "faviconFollowNavbar",
+					label: "标签页图标跟随导航栏头像",
+					control: "switch",
+					help: "开启后浏览器标签页图标使用导航栏头像的当前来源（个人资料头像或 Logo 值）；关闭则使用下方 Favicon 列表",
+				},
+				{
 					key: "favicon",
 					label: "Favicon 列表",
 					control: "objectList",
 					itemLabelKey: "src",
 					emptyItem: { src: "" },
 					itemSchema: [
-						{ key: "src", label: "路径", control: "input", placeholder: "/favicon.ico" },
+						{ key: "src", label: "图标", control: "imageUrl", placeholder: "/favicon.ico 或 https://…" },
 						{ key: "theme", label: "主题", control: "input", placeholder: "light / dark（可选）" },
 						{ key: "sizes", label: "尺寸", control: "input", placeholder: "如 32x32" },
 					],

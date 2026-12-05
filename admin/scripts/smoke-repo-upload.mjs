@@ -211,7 +211,7 @@ await test("/api/image/repo 超过 maxSizeMB 前置拒 400", async () => {
 
 await test("/api/image/repo 非 repo provider 拒 400", async () => {
 	const ctx = makeRepoContext(
-		{ provider: "qiniu", enabled: true, maxSizeMB: 5, repoDir: "public/images/uploads/" },
+		{ provider: "custom", enabled: true, maxSizeMB: 5, repoDir: "public/images/uploads/" },
 		{ name: "a.png", mime: "image/png", dataBase64: "iVBORw0KGgo=" },
 	);
 	const res = await repoOnPost(ctx);

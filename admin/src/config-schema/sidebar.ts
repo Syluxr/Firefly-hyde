@@ -3,7 +3,7 @@ import type { ConfigDomainSchema } from "./types";
 
 // 各组件类型在左右侧的存放情况（由现有 sidebarConfig.ts 决定，不凭空添加对侧支持）
 // side: "left" | "right" | "both"
-const WIDGET_SIDE_MAP: Record<string, "left" | "right" | "both"> = {
+export const WIDGET_SIDE_MAP: Record<string, "left" | "right" | "both"> = {
 	profile: "left",
 	announcement: "left",
 	music: "left",

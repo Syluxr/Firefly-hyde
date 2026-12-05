@@ -3,6 +3,7 @@ import type { ImageMetadata } from "astro";
 import { profileConfig } from "@/config/profileConfig";
 import { siteConfig } from "@/config/siteConfig";
 import { defaultFavicons } from "@/constants/icon";
+import type { Favicon } from "@/types/config";
 import { url } from "./url-utils";
 
 // 构建期一次性收集 src 下的图片资源，用于把 src 相对路径解析成 Astro 构建后的真实 URL。
@@ -93,6 +94,38 @@ async function getLocalImageInfo(
  */
 export async function getAuthorAvatarUrl(): Promise<string | null> {
 	return toAbsoluteImageUrl(profileConfig.avatar, "", siteConfig.site_url);
+}
+
+// 博客的 <link rel="icon"> 和管理后台共用构建后的图标 URL。
+export async function getSiteFavicons(): Promise<Favicon[]> {
+	async function resolveIcon(src: string | undefined): Promise<string | undefined> {
+		const value = src?.trim();
+		if (!value) return undefined;
+		if (value.startsWith("/") || /^https?:\/\//i.test(value)) return url(value);
+		if (/^[\w+.-]+:/.test(value)) return undefined;
+		return (await loadLocalImage(value, ""))?.src;
+	}
+
+	if (siteConfig.faviconFollowNavbar === true) {
+		const { followProfileAvatar, logo } = siteConfig.navbar;
+		if (followProfileAvatar === true) {
+			const src = await resolveIcon(profileConfig.avatar);
+			if (src) return [{ src }];
+		} else if (logo?.type === "image" || logo?.type === "url") {
+			const src = await resolveIcon(logo.value);
+			const dark = logo.valueDark ? await resolveIcon(logo.valueDark) : undefined;
+			if (src && dark && dark !== src) {
+				return [{ src, theme: "light" }, { src: dark, theme: "dark" }];
+			}
+			if (src || dark) return [{ src: (src || dark) as string }];
+		}
+	}
+
+	const configured = siteConfig.favicon.filter((icon) => typeof icon?.src === "string" && icon.src.trim());
+	return (configured.length ? configured : defaultFavicons).map((icon) => ({
+		...icon,
+		src: url(icon.src.trim()),
+	}));
 }
 
 // 解析 favicon 的 sizes（如 "192x192"）为宽高

@@ -54,8 +54,7 @@ const socialLinks = [
 	</a>
 	<div class="profile-details">
 		<div class="profile-name">{profileConfig.name}</div>
-		{profileConfig.bio && <p class="profile-bio">{profileConfig.bio}</p>}
-		<nav class="profile-socials" aria-label="个人社交链接">
+		{profileConfig.bio && <p class="profile-bio">{profileConfig.bio}</p>}		<nav class="profile-socials" aria-label="个人社交链接">
 			{socialLinks.map((item) =>
 				item.url.startsWith("copy:") ? (
 					<button
@@ -174,16 +173,24 @@ const socialLinks = [
 
 	.profile-name {
 		color: var(--text-color);
-		font-size: 1.1rem;
-		font-weight: 700;
-		line-height: 1.4;
+		/* 手写签名体：与导航栏标题同一套观感 */
+		font-family: var(--font-signature);
+		font-size: 1.5rem;
+		font-weight: 400;
+		line-height: 1.2;
+		letter-spacing: 0.01em;
+		/* 轻微手写倾斜，避免完全平直的机器感 */
+		transform: rotate(-1.5deg);
+		transform-origin: left center;
 	}
 
 	.profile-bio {
 		margin: 0.2rem 0 0;
 		color: var(--content-meta);
-		font-size: 0.76rem;
-		line-height: 1.5;
+		/* 草书体：名字下方的简介文字 */
+		font-family: var(--font-signature);
+		font-size: 0.95rem;
+		line-height: 1.45;
 	}
 
 	.profile-socials {

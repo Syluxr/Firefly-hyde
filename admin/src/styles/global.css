@@ -13,48 +13,54 @@ body {
 	color: var(--semi-color-text-0);
 }
 
-/* ---------- 二次元风格主题覆盖 ----------
-   柔和粉蓝紫色调，圆角卡片，轻微阴影，温暖的视觉感受
-   通过覆盖 Semi Design CSS 变量实现，不侵入组件库源码 */
+/* ---------- 二次元风格主题覆盖（清爽克制版） ----------
+   柔和樱紫 + 晴空蓝微点缀，圆角卡片、轻磨砂质感与细腻描边，
+   保持高可读性与低视觉疲劳，不引入高饱和炫光 */
 :root {
 	--semi-color-primary: #7c6ff7;
-	--semi-color-primary-1: #f0eeff;
-	--semi-color-primary-2: #d8d2ff;
-	--semi-color-primary-3: #b8adff;
+	--semi-color-primary-1: #f2efff;
+	--semi-color-primary-2: #ded8ff;
+	--semi-color-primary-3: #bfb5ff;
 	--semi-color-primary-4: #9b8cff;
 	--semi-color-primary-5: #7c6ff7;
-	--semi-color-primary-6: #5c4fde;
-	--semi-color-primary-7: #3d32b8;
-	--semi-color-primary-8: #261e8a;
-	--semi-color-primary-9: #100e5c;
+	--semi-color-primary-6: #6254e2;
+	--semi-color-primary-7: #483bc2;
+	--semi-color-primary-8: #312699;
+	--semi-color-primary-9: #1a1366;
 
 	--semi-color-bg-0: #faf8ff;
 	--semi-color-bg-1: #ffffff;
-	--semi-color-bg-2: #f3f0fa;
+	--semi-color-bg-2: #f4f1fb;
 
-	--semi-color-border: #e8e2f5;
-	--semi-color-border-2: #d4c9ef;
+	--semi-color-border: #ebe5f7;
+	--semi-color-border-2: #d8cef0;
 
 	--semi-radius-base: 10px;
-	--semi-radius-small: 6px;
+	--semi-radius-small: 8px;
 	--semi-radius-large: 14px;
 
-	--semi-shadow-focus: 0 0 0 2px rgba(124, 111, 247, 0.25);
-	--semi-shadow-card-hover: 0 4px 20px rgba(124, 111, 247, 0.12);
+	--semi-shadow-focus: 0 0 0 2px rgba(124, 111, 247, 0.22);
+	--semi-shadow-card-hover: 0 6px 22px rgba(124, 111, 247, 0.1);
+
+	--anime-accent-pink: rgba(244, 143, 177, 0.14);
+	--anime-accent-blue: rgba(125, 211, 252, 0.14);
+	--anime-glass-bg: rgba(255, 255, 255, 0.78);
+	--anime-card-border: rgba(124, 111, 247, 0.12);
 }
 
-:root[theme-mode="dark"] {
-	--semi-color-bg-0: #1a1628;
-	--semi-color-bg-1: #241f35;
-	--semi-color-bg-2: #2d2745;
+:root[theme-mode="dark"],
+body[theme-mode="dark"] {
+	--semi-color-bg-0: #161324;
+	--semi-color-bg-1: #1f1b30;
+	--semi-color-bg-2: #28233d;
 
-	--semi-color-border: #3d3555;
-	--semi-color-border-2: #4d4565;
+	--semi-color-border: #362f50;
+	--semi-color-border-2: #484068;
 
 	--semi-color-primary: #9b8cff;
-	--semi-color-primary-1: #2d2745;
-	--semi-color-primary-2: #3d3555;
-	--semi-color-primary-3: #5c4fde;
+	--semi-color-primary-1: #2a2444;
+	--semi-color-primary-2: #3a325c;
+	--semi-color-primary-3: #5b4ee0;
 	--semi-color-primary-4: #7c6ff7;
 	--semi-color-primary-5: #9b8cff;
 	--semi-color-primary-6: #b8adff;
@@ -62,48 +68,92 @@ body {
 	--semi-color-primary-8: #ece9ff;
 	--semi-color-primary-9: #f5f3ff;
 
-	--semi-shadow-card-hover: 0 4px 20px rgba(155, 140, 255, 0.2);
+	--semi-shadow-card-hover: 0 6px 22px rgba(155, 140, 255, 0.18);
+
+	--anime-accent-pink: rgba(244, 143, 177, 0.1);
+	--anime-accent-blue: rgba(125, 211, 252, 0.08);
+	--anime-glass-bg: rgba(31, 27, 48, 0.78);
+	--anime-card-border: rgba(155, 140, 255, 0.16);
 }
 
-/* 侧边栏导航：轻微渐变背景 + 圆角高亮 */
+/* 顶栏轻磨砂质感 */
+.admin-glass-header {
+	background: var(--anime-glass-bg) !important;
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	border-bottom: 1px solid var(--semi-color-border) !important;
+}
+
+/* 侧边栏导航：柔和渐变底 + 胶囊选中态 */
 .semi-sider .semi-navigation {
 	background: linear-gradient(
 		180deg,
 		var(--semi-color-bg-1) 0%,
 		var(--semi-color-bg-2) 100%
 	);
+	border-right: 1px solid var(--semi-color-border);
+}
+.semi-sider .semi-navigation-item-normal,
+.semi-sider .semi-navigation-sub-title {
+	border-radius: var(--semi-radius-base);
+	margin: 2px 0;
+	transition: background-color 0.18s ease, color 0.18s ease;
 }
 .semi-sider .semi-navigation-item-normal.semi-navigation-item-selected {
 	background: var(--semi-color-primary-1);
-	border-radius: var(--semi-radius-base);
 	color: var(--semi-color-primary-5);
+	font-weight: 600;
 }
 .semi-sider .semi-navigation-sub-title.semi-navigation-sub-title-selected {
 	color: var(--semi-color-primary-5);
 }
 
-/* 卡片：统一圆角 + 柔和阴影 */
+/* 卡片：统一圆角 + 细微描边 + 柔和悬浮阴影 */
 .semi-card {
 	border-radius: var(--semi-radius-large) !important;
-	box-shadow: 0 2px 12px rgba(124, 111, 247, 0.06);
+	border: 1px solid var(--anime-card-border) !important;
+	box-shadow: 0 2px 12px rgba(124, 111, 247, 0.05);
+	transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .semi-card:hover {
 	box-shadow: var(--semi-shadow-card-hover);
-	transition: box-shadow 0.2s ease;
 }
 
-/* 按钮：圆角 + 主色渐变 */
+/* 按钮：圆角 + 柔和主色渐变 */
+.semi-button {
+	border-radius: var(--semi-radius-base) !important;
+}
 .semi-button.semi-button-primary.semi-button-theme-solid {
 	background: linear-gradient(135deg, var(--semi-color-primary-5) 0%, var(--semi-color-primary-4) 100%);
 	border: none;
-	border-radius: var(--semi-radius-base);
+	box-shadow: 0 2px 8px rgba(124, 111, 247, 0.22);
+}
+.semi-button.semi-button-primary.semi-button-theme-solid:hover:not(:disabled) {
+	filter: brightness(1.04);
 }
 
-/* 输入控件：统一圆角 */
+/* 输入控件与弹窗：统一圆角 */
 .semi-input,
 .semi-select,
 .semi-input-textarea textarea {
 	border-radius: var(--semi-radius-small) !important;
+}
+.semi-modal-content {
+	border-radius: var(--semi-radius-large) !important;
+	border: 1px solid var(--anime-card-border);
+}
+
+/* 登录页柔和二次元光晕背景（极低透明度，不刺眼） */
+.admin-login-bg {
+	background:
+		radial-gradient(circle at 18% 20%, var(--anime-accent-pink), transparent 42%),
+		radial-gradient(circle at 82% 80%, var(--anime-accent-blue), transparent 45%),
+		var(--semi-color-bg-0);
+}
+.admin-login-card {
+	background: var(--anime-glass-bg) !important;
+	backdrop-filter: blur(14px);
+	-webkit-backdrop-filter: blur(14px);
 }
 
 /* 侧边栏滚动条：细条 + 主题色 */

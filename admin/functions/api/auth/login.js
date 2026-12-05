@@ -32,12 +32,13 @@ const RL_WINDOW_MS = 15 * 60 * 1000;
 
 function getClientIp(context) {
 	const h = context.request.headers;
-	// cf-connecting-ip 由 CF 边缘写入、客户端不可伪造（优先）
-	const cfIp = h.get("cf-connecting-ip");
-	if (cfIp) return cfIp.trim();
-	// 平台注入的 clientIp（EdgeOne context）同样可信，必须优先于可伪造的 XFF，
-	// 否则攻击者每次换 XFF 即可绕过限流分桶
+	// eo-connecting-ip 由 EdgeOne 边缘加速写入、客户端不可伪造（优先）
+	const eoIp = h.get("eo-connecting-ip");
+	if (eoIp) return eoIp.trim();
+	// 平台注入的 clientIp（EdgeOne / 独立服务器）同样可信，优先于 XFF
 	if (context.clientIp) return String(context.clientIp).trim();
+	const realIp = h.get("x-real-ip");
+	if (realIp) return realIp.trim();
 	const xff = h.get("x-forwarded-for");
 	if (xff) {
 		const first = xff.split(",")[0].trim();
@@ -47,9 +48,9 @@ function getClientIp(context) {
 }
 
 function getKV(context) {
-	// 双平台 KV 探测：Cloudflare 经 context.env.FIREFLY_KV，EdgeOne 经全局变量 firefly_kv
-	const cfKv = context?.env?.FIREFLY_KV;
-	if (cfKv) return cfKv;
+	// 双运行时 KV 探测：独立服务器经 context.env.FIREFLY_KV，EdgeOne 经全局变量 firefly_kv
+	const envKv = context?.env?.FIREFLY_KV;
+	if (envKv) return envKv;
 	// biome-ignore lint/correctness/noUndeclaredVariables: firefly_kv 是 EdgeOne KV 绑定的全局变量
 	if (typeof firefly_kv !== "undefined" && firefly_kv) return firefly_kv;
 	return null;
@@ -271,7 +272,11 @@ export async function onRequest(context) {
 	await clearFail(kv, rlKey);
 
 	const token = await signJwt({ sub: username }, jwtSecret);
-	const isHttps = new URL(request.url).protocol === "https:";
+	const forwardedProto = (request.headers.get("x-forwarded-proto") || "")
+		.split(",")[0]
+		.trim()
+		.toLowerCase();
+	const isHttps = new URL(request.url).protocol === "https:" || forwardedProto === "https";
 
 	return json({ ok: true, username }, 200, { "Set-Cookie": buildSessionCookie(token, isHttps) });
 }

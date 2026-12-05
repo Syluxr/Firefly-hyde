@@ -65,8 +65,9 @@ Secrets**，分 **Environment Variable**（明文 Text）与 **Encrypted Key**�
 | `PUBLIC_ALLOWED_ORIGIN` | Text | 公开只读接口 CORS 头；缺省 `*`（自定义域建议设本站域） |
 | `WECHAT_WORK_WEBHOOK` | Secret | 构建/告警企业微信通知 |
 | `FRIEND_APPLY_WEBHOOK` | Secret | 友链申请通知（未设时回退 `WECHAT_WORK_WEBHOOK`，均未设则跳过） |
-| `QINIU_ACCESS_KEY` | Secret | 七牛图床（仅 provider=qiniu 时需要） |
-| `QINIU_SECRET_KEY` | Secret | 七牛图床（仅 provider=qiniu 时需要） |
+
+> 图床凭据（外部图床 Token / EdgeOne-Imgbed 的 PICGO 上传码与访问密码）不在环境变量里，
+> 随「系统设置 → 图床配置」存于 KV（`image_hosting_config`）。
 | `BUILDS_SOURCE` | Text | 「构建记录」页数据源：`auto`（缺省，跟随 git 源；GitHub 源有 CF 凭据时读 Cloudflare）/ `cf` / `cnb`（同 `edgeone`）/ `github` |
 | `CF_ACCOUNT_ID` | Text | 读 Cloudflare 构建记录时必填：Cloudflare 账号 ID（即 `BUILDS_SOURCE=cf`，或 `auto` + GitHub 源读 CF） |
 | `CF_API_TOKEN` | Secret | 读 Cloudflare 构建记录时必填：API Token（Pages Read；或 Workers Builds Read + Workers Scripts Read） |

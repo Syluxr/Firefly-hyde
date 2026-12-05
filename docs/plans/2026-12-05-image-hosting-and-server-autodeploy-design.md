@@ -9,7 +9,7 @@
 - 图片管理按提供方适配列表、预览、复制 URL、分页和删除，不再以七牛为唯一可管理图床。
 - 后台退出后返回博客首页；登录页左上角提供返回博客按钮。
 - 页脚预留并显示 ICP / 公安备案信息占位，备案完成后只改配置。
-- 推送 GitHub `main` 后由 GitHub Actions 云端构建并部署到 Debian 服务器，博客和后台 API 均自托管。
+- 推送 GitHub `main` 后由 GitHub Actions 云端构建，并经 SSH `27926` 端口部署到阿里云轻量应用服务器 `39.107.30.128`。当前系统为 Alibaba Cloud Linux 4.0.3（x86_64），博客和后台 API 均自托管。
 - 服务器后台登录名为 `lzvior`，密码、哈希、JWT 与 git 凭据仅保存在服务器环境文件或 GitHub Secrets。
 
 ## 2. 图床架构
@@ -47,19 +47,17 @@
 参考 Seasir-Hyde/Firefly-hyde 的 pnpm 构建和部署配置分离方式，但采用本仓库已确认的 GitHub Actions + SSH 路线。
 
 1. 推送到 `main` 触发工作流，构建使用 Node.js 22 与 pnpm 11。
-2. 执行依赖安装、JSON 校验、`BUILD_ADMIN=server pnpm build`。
-3. 将 `dist/`、`admin/server.mjs`、`admin/functions/` 和运行所需清单元数据打成发布包，通过 SSH 上传。
-4. 服务器解压到 `/opt/firefly-releases/<commit>`，原子切换：
-   - `/var/www/blog/current` → 发布包的 `dist/`
-   - `/opt/firefly-admin/current` → 发布包的 `admin/`
+2. 使用锁定的依赖，检查发布脚本和回滚逻辑，再执行 `BUILD_ADMIN=server pnpm build`。
+3. 将 `dist/`、`admin/server.mjs`、`admin/functions/` 和版本信息打成发布包，通过 SSH 上传。
+4. 服务器解压到 `/opt/firefly/releases/<commit>`，原子切换 `/opt/firefly/current`。Nginx 读取其 `dist/`，systemd 从其 `admin/` 启动服务。
 5. 重启 `firefly-admin.service`，检查本机 `/api/health` 与 Nginx 页面；失败时恢复上一版本。
 6. 保留有限数量的历史发布用于回滚。
 
-服务器使用独立 `deploy` 用户接收发布包，通过最小 sudo 规则重启服务；后台 API 由独立低权限用户运行，监听 `127.0.0.1:8788`。Nginx 对外监听 `8080`，静态站和 `/admin/` 由 Nginx 提供，动态 `/api/*` 反向代理到 Node。环境文件与 KV 数据放在发布目录之外，部署不会覆盖。
+服务器使用独立 `firefly-deploy` 用户接收发布包，并通过受限的 sudo 规则重启服务。后台 API 由 `firefly-admin` 运行，监听 `127.0.0.1:8788`。Nginx 通过 `8080` 提供博客和 `/admin/`，并将动态 `/api/*` 转发到 Node。配置与 KV 数据存放在发布目录之外。
 
 ## 5. 安全与运维
 
-- GitHub Secrets 保存部署私钥、主机、端口、用户和 known_hosts；仓库不保存私钥。
+- GitHub `firefly-server` 环境的 Variables 保存 `DEPLOY_HOST=39.107.30.128` 与 `DEPLOY_PORT=27926`。Secrets 保存专用部署私钥与 SSH 主机公钥记录。部署账号为 `firefly-deploy`。
 - 部署密钥与当前个人 SSH 密钥分离，可随时单独吊销。
 - 服务器增加 2 GiB swap；实际构建仍在 GitHub 云端。
 - 后台登录名为 `lzvior`；密码哈希和 JWT 仅放 `/etc/firefly-admin.env`。

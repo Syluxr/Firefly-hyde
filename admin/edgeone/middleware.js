@@ -3,7 +3,7 @@
 // 重要：EdgeOne middleware 的 context 文档只列了 request/next/redirect/rewrite/geo/clientIp，
 // 不保证能访问 env。因此本中间件不读环境变量、不做 JWT 验签（验签需 JWT_SECRET）。
 // 真正的 JWT 签名验证由各受保护函数内部完成（它们能访问 env.JWT_SECRET）。
-// 本文件仅在 EdgeOne 构建装包时复制到 dist/middleware.js；Cloudflare 使用 functions/_middleware.js。
+// 本文件仅在 EdgeOne 构建装包时复制到 dist/middleware.js；独立服务器使用 admin/functions/_middleware.js。
 
 export const config = {
 	matcher: ["/api/:path*"],
@@ -13,6 +13,8 @@ export const config = {
 const PUBLIC_PATHS = ["/api/auth/login", "/api/auth/logout", "/api/public/"];
 
 function isPublic(pathname) {
+	// 博客构建产出的静态数据（如 /api/allPostMeta.json、/api/dynamic.json）保持公开
+	if (pathname.endsWith(".json")) return true;
 	return PUBLIC_PATHS.some((p) => (p.endsWith("/") ? pathname.startsWith(p) : pathname === p));
 }
 

@@ -1,4 +1,4 @@
-// 系统设置页：Tabs 分组的可配置项集合，图床（七牛云）为第一个 Tab
+// 系统设置页：Tabs 分组的可配置项集合，图床为第一个 Tab
 // 配置走 Edge Functions + KV（路径 A），保存后秒级生效（无需 git 构建）
 // 未来其他系统级可配项（站点参数等）都归入此页新增 Tab
 import { IconDelete, IconRefresh } from "@douyinfe/semi-icons";
@@ -9,8 +9,6 @@ import {
 	Form,
 	Image,
 	Popconfirm,
-	Radio,
-	RadioGroup,
 	Spin,
 	TabPane,
 	Tabs,
@@ -36,11 +34,10 @@ import {
 	type ImageProvider,
 	imageHostingApi,
 	PROVIDER_OPTIONS,
-	REGION_OPTIONS,
 } from "@/api/imageHosting";
 import { type SiteFlags, flagsApi } from "@/api/flags";
 import { AdminPhotoProvider } from "@/components/AdminPhotoProvider";
-import { QiniuUpload } from "@/components/QiniuUpload";
+import { ImageUpload } from "@/components/ImageUpload";
 import { usePageShell } from "@/hooks/usePageShell";
 
 const { Title, Text } = Typography;
@@ -52,8 +49,8 @@ function ImageHostingTab() {
 	const [httpWarning, setHttpWarning] = useState(false);
 	// 「上传时转换格式」开关的实时值:控制格式下拉框显隐
 	const [convertOn, setConvertOn] = useState(false);
-	// 当前 provider（缺省七牛）；控制各分组字段显隐
-	const [provider, setProvider] = useState<ImageProvider>("qiniu");
+	// 当前 provider（缺省外部图床）；控制各分组字段显隐
+	const [provider, setProvider] = useState<ImageProvider>("custom");
 
 	const { data, isLoading, isError, error, refetch } = useQuery({
 		queryKey: ["image-hosting-config"],
@@ -64,7 +61,7 @@ function ImageHostingTab() {
 	useEffect(() => {
 		if (data) {
 			setConvertOn(data.convertEnabled === true);
-			setProvider(data.provider ?? "qiniu");
+			setProvider(data.provider ?? "custom");
 		}
 	}, [data]);
 
@@ -81,12 +78,18 @@ function ImageHostingTab() {
 
 	// Form 泛型为 ImageHostingConfig，onValueChange 回调签名须与之一致
 	const handleValueChange = useCallback((values: ImageHostingConfig) => {
-		const nextProvider = values.provider ?? "qiniu";
+		const nextProvider = values.provider ?? "custom";
 		setProvider(nextProvider);
-		const domain =
-			typeof values.domain === "string" ? values.domain.trim() : "";
+		// 域名协议告警：博客是 HTTPS，HTTP 图片/图床地址会被浏览器混合内容拦截
+		const customUrl =
+			typeof values.customUrl === "string" ? values.customUrl.trim() : "";
+		const edgeoneUrl =
+			typeof values.edgeoneUrl === "string" ? values.edgeoneUrl.trim() : "";
 		setHttpWarning(
-			nextProvider === "qiniu" && domain !== "" && domain.startsWith("http://"),
+			(
+				(nextProvider === "custom" && customUrl !== "" && customUrl.startsWith("http://")) ||
+				(nextProvider === "edgeone" && edgeoneUrl !== "" && edgeoneUrl.startsWith("http://"))
+			),
 		);
 		setConvertOn(values.convertEnabled === true);
 	}, []);
@@ -127,17 +130,17 @@ function ImageHostingTab() {
 	return (
 		<div style={{ maxWidth: 560 }}>
 			<Text type="tertiary">
-				{provider === "qiniu"
-					? "密钥（AccessKey / SecretKey）不在此配置，只存于部署平台环境变量（EdgeOne / Cloudflare）QINIU_ACCESS_KEY / QINIU_SECRET_KEY，变更密钥需在控制台修改后重新部署。"
-					: provider === "repo"
-						? "仓库静态图：图片经 git 提交进 public/ 目录，随博客构建发布（约 3–5 分钟），不依赖任何第三方图床；需要服务端已配置 git 写通道凭据（与保存文章相同）。"
+				{provider === "repo"
+					? "仓库静态图：图片经 git 提交进 public/ 目录，随博客构建发布（约 3–5 分钟），不依赖任何第三方图床；需要服务端已配置 git 写通道凭据（与保存文章相同）。"
+					: provider === "edgeone"
+						? "EdgeOne-Imgbed（CNB 图床）：图片直传图床的 PicGo 兼容接口（{站点地址}/api/upload/picgo），上传码与访问密码保存在本站 KV（登录后台可见）；图片列表/删除管理经图床的图片记录接口。"
 						: "外部图床：浏览器直接上传到你自建的服务（兼容 CloudFlare-ImgBed 的 POST /upload + file 字段协议）。Token / 上传码保存在本站 KV（登录后台可见）；外部图床需允许本站域名跨域（CORS）。"}
 			</Text>
 
 			{httpWarning && (
 				<Banner
 					type="warning"
-					description="访问域名使用了 http://，博客站点是 HTTPS，HTTP 图片会被浏览器当作混合内容拦截，强烈建议改用 https://"
+					description="图床地址使用了 http://，博客站点是 HTTPS，HTTP 图片会被浏览器当作混合内容拦截，强烈建议改用 https://"
 					style={{ marginTop: 12 }}
 				/>
 			)}
@@ -161,46 +164,8 @@ function ImageHostingTab() {
 					optionList={PROVIDER_OPTIONS}
 					style={{ width: 360 }}
 					onChange={(value) => setProvider(value as ImageProvider)}
-					extraText="七牛=云存储图床；仓库静态图=git 提交进 public/（无图床）；外部图床=自建服务（CloudFlare-ImgBed 等）"
+					extraText="仓库静态图=git 提交进 public/（无图床）；外部图床=自建服务（CloudFlare-ImgBed 等）；EdgeOne-Imgbed=CNB 图床（PicGo 兼容，支持图片管理）"
 				/>
-
-				{provider === "qiniu" && (
-					<>
-						<Form.Input
-							field="bucket"
-							label="空间名（bucket）"
-							placeholder="七牛控制台的存储空间名称"
-							showClear
-						/>
-						<Form.Input
-							field="domain"
-							label="访问域名"
-							placeholder="https://your-image-host.com"
-							extraText="空间绑定的 CDN 加速域名，含协议；上传成功后用它拼图片 URL"
-							showClear
-							rules={[
-								{
-									validator: (_rule, value: string) =>
-										!value || /^https?:\/\//.test(value.trim()),
-									message: "域名必须以 http:// 或 https:// 开头",
-								},
-							]}
-						/>
-						<Form.Select
-							field="region"
-							label="存储区域"
-							optionList={REGION_OPTIONS}
-							style={{ width: 240 }}
-						/>
-						<Form.Input
-							field="prefix"
-							label="存储前缀"
-							placeholder="blog-img/"
-							extraText="上传的图片 key 统一加此前缀，留空 = 空间根目录"
-							showClear
-						/>
-					</>
-				)}
 
 				{provider === "repo" && (
 					<>
@@ -235,6 +200,12 @@ function ImageHostingTab() {
 							placeholder="CloudFlare-ImgBed 的 API Token 或 authCode"
 							showClear
 						/>
+						<Form.Input
+							field="customManageToken"
+							label="图片管理 API Token（可选）"
+							mode="password"
+							extraText="CloudFlare-ImgBed 需 list/delete 权限；上传码只用于上传。其他协议暂不支持列表和删除。"
+						/>
 						<Form.Select
 							field="customAuthMode"
 							label="认证传递方式"
@@ -258,14 +229,49 @@ function ImageHostingTab() {
 					</>
 				)}
 
+				{provider === "edgeone" && (
+					<>
+						<Form.Input
+							field="edgeoneUrl"
+							label="图床站点地址"
+							placeholder="https://img.example.com"
+							showClear
+							extraText="EdgeOne-Imgbed 站点根地址。上传后会写入该图床的图片记录。"
+							rules={[
+								{
+									validator: (_rule, value: string) =>
+										!value || /^https?:\/\//.test(value.trim()),
+									message: "地址必须以 http:// 或 https:// 开头",
+								},
+							]}
+						/>
+						<Form.Input
+							field="edgeoneToken"
+							label="PicGo 上传码（可选）"
+							mode="password"
+							placeholder="图床侧 PICGO_TOKEN 环境变量"
+							showClear
+							extraText="图床需设置 PICGO_TOKEN 环境变量并重新部署才启用上传接口；凭据保存在本站 KV（登录后台可见）"
+						/>
+						<Form.Input
+							field="edgeonePassword"
+							label="图床访问密码（可选）"
+							mode="password"
+							placeholder="图床 SITE_PASSWORD 环境变量"
+							showClear
+							extraText="图床设置了 SITE_PASSWORD 时填写，图片列表/删除管理才可用；开放图床（未设密码）留空"
+						/>
+					</>
+				)}
+
 				<Form.Switch
 					field="enabled"
 					label="启用图片上传"
 					extraText={
-						provider === "qiniu"
-							? "未配全空间名和访问域名前无法启用；关闭后上传入口置灰，已有图片 URL 不受影响"
-							: provider === "repo"
-								? "关闭后所有图片上传入口置灰；已有站内图片 URL 不受影响"
+						provider === "repo"
+							? "关闭后所有图片上传入口置灰；已有站内图片 URL 不受影响"
+							: provider === "edgeone"
+								? "填写图床站点地址后即可启用。设置了站点访问密码时，请同时填写该密码。"
 								: "未填写上传接口地址前无法启用；关闭后上传入口置灰，已有图片 URL 不受影响"
 					}
 				/>
@@ -399,7 +405,7 @@ function formatSize(bytes: number): string {
 	return `${bytes} B`;
 }
 
-// 图片管理 Tab：直传上传区 + 已上传网格（scope 切换 + marker 分页 + 删除）
+// 图片管理 Tab：直传上传区 + 已上传网格（marker 分页 + 删除）
 function ImageManageTab() {
 	const queryClient = useQueryClient();
 	const { isMobile } = usePageShell();
@@ -407,27 +413,26 @@ function ImageManageTab() {
 		queryKey: ["image-hosting-config"],
 		queryFn: () => imageHostingApi.getConfig(),
 	});
-	// 图片列表/删除仅七牛支持；repo/custom 走各自渠道管理
-	const provider = config?.provider ?? "qiniu";
-	// 列表范围：只看配置前缀下 / 整个空间（方案第二章「列表范围前端可切换」）
-	const [scope, setScope] = useState<"prefix" | "all">("prefix");
+	const provider = config?.provider ?? "custom";
+	const canManage = Boolean(config && (provider === "repo" ||
+		(provider === "edgeone" && config.edgeoneUrl) ||
+		(provider === "custom" && config.customUrl && config.customManageToken)));
 	// 本次会话的上传记录（仅内存，刷新即清；持久列表在下方网格）
 	const [uploaded, setUploaded] = useState<{ url: string; key: string }[]>([]);
 
 	const listQuery = useInfiniteQuery({
-		queryKey: ["image-list", scope],
-		queryFn: ({ pageParam }) => imageHostingApi.list(scope, pageParam),
+		queryKey: ["image-list", provider, config?.edgeoneUrl, config?.customUrl, config?.repoDir],
+		queryFn: ({ pageParam }) => imageHostingApi.list(pageParam),
 		initialPageParam: "",
 		getNextPageParam: (last) => (last.hasMore ? last.marker : undefined),
-		// 空间名配置好前不发请求（bucket 为空时后端会 400）；非七牛不提供列表
-		enabled: provider === "qiniu" && Boolean(config?.bucket),
+		enabled: canManage,
 	});
 
 	const removeMutation = useMutation({
 		mutationFn: (key: string) => imageHostingApi.remove(key),
 		onSuccess: (_res, key) => {
 			Toast.success("已删除");
-			// 从两个 scope 的缓存里同时剔除（避免切换 scope 后看到已删图）
+			// 从列表缓存里剔除（避免刷新前看到已删图）
 			queryClient.setQueriesData<InfiniteData<ImageListResult>>(
 				{ queryKey: ["image-list"] },
 				(old) =>
@@ -447,7 +452,7 @@ function ImageManageTab() {
 	const handleUploaded = useCallback(
 		(url: string, key: string) => {
 			setUploaded((list) => [{ url, key }, ...list]);
-			// 新图进列表：失效列表缓存重拉（七牛 list 偶有秒级延迟，没出现点刷新即可）
+			// 新图进列表：失效列表缓存重拉（图床 list 偶有秒级延迟，没出现点刷新即可）
 			queryClient.invalidateQueries({ queryKey: ["image-list"] });
 			// 自动复制到剪贴板；权限被拒时静默（下方列表有复制按钮兜底）
 			navigator.clipboard?.writeText(url).then(
@@ -458,7 +463,7 @@ function ImageManageTab() {
 		[queryClient],
 	);
 
-	// 「整个空间」scope 会列出桶里所有文件,只保留图片:
+	// 列表可能混入非图片记录,只保留图片:
 	// mimeType 前缀判断为主,key 扩展名兜底(个别工具上传的图 mimeType 可能是 octet-stream)
 	const images = (listQuery.data?.pages.flatMap((p) => p.items) ?? []).filter(
 		(i) =>
@@ -476,7 +481,7 @@ function ImageManageTab() {
 				/>
 			)}
 
-			<QiniuUpload draggable onUploaded={handleUploaded} />
+			<ImageUpload draggable onUploaded={handleUploaded} />
 
 			{uploaded.length > 0 && (
 				<div style={{ marginTop: 16 }}>
@@ -512,15 +517,15 @@ function ImageManageTab() {
 				</div>
 			)}
 
-			{provider !== "qiniu" ? (
+			{!canManage ? (
 				<Banner
 					type="info"
-					description="当前图床提供方不是七牛：图片列表/删除仅支持七牛。仓库静态图请在 git 仓库 public/ 目录管理；外部图床请到其后台管理。"
+					description="请先完成图床配置。外部图床的图片管理兼容 CloudFlare-ImgBed，需要单独填写具有 list/delete 权限的管理 API Token。"
 					style={{ marginTop: 32 }}
 				/>
 			) : (
 				<>
-			{/* 已上传列表：标题行 + scope 切换 + 刷新(小屏可换行,桌面放得下不触发) */}
+			{/* 已上传列表：标题行 + 刷新(小屏可换行,桌面放得下不触发) */}
 			<div
 				style={{
 					display: "flex",
@@ -543,14 +548,6 @@ function ImageManageTab() {
 						gap: 12,
 					}}
 				>
-					<RadioGroup
-						type="button"
-						value={scope}
-						onChange={(e) => setScope(e.target.value as "prefix" | "all")}
-					>
-						<Radio value="prefix">只看前缀 {config?.prefix || "（空）"}</Radio>
-						<Radio value="all">整个空间</Radio>
-					</RadioGroup>
 					<Button
 						icon={<IconRefresh />}
 						loading={listQuery.isRefetching}
@@ -560,10 +557,10 @@ function ImageManageTab() {
 				</div>
 			</div>
 
-			{!config?.bucket ? (
+			{!canManage ? (
 				<Empty
-					title="尚未配置空间"
-					description="先在「图床配置」Tab 填写空间名，这里才能列出图片"
+					title="尚未配置图床"
+					description="先在「图床配置」Tab 填写 EdgeOne-Imgbed 站点地址，这里才能列出图片"
 				/>
 			) : listQuery.isLoading ? (
 				<div style={{ padding: "32px 0", textAlign: "center" }}>
@@ -640,7 +637,7 @@ function ImageManageTab() {
 										</Text>
 										<Text type="tertiary" size="small">
 											{formatSize(img.fsize)} ·{" "}
-											{new Date(img.putTimeMs).toLocaleDateString("zh-CN")}
+											{img.putTimeMs > 0 ? new Date(img.putTimeMs).toLocaleDateString("zh-CN") : "仓库未提供时间"}
 										</Text>
 										<div
 											style={{

@@ -1,22 +1,26 @@
 /**
  * /api/image/list  已上传图片列表（Edge Functions，Edge Runtime）
  *
- *   GET ?scope=prefix|all&marker=<游标> → { items: [{key,url,fsize,putTimeMs,mimeType}], marker, hasMore }
+ *   GET ?marker=<offset 游标> → { items: [{key,url,fsize,putTimeMs,mimeType}], marker, hasMore }
  *
- * 服务端代理七牛 list 接口（rsf.qiniuapi.com/list，QBox 管理凭证），AK/SK 不出后端。
- * 七牛按 key 字典序升序返回（本方案 key 带 yyyy/MM 日期前缀 → 顺序≈时间升序），
- * 分页靠 marker 游标（响应 marker 非空 = 还有下一页）。
- *
- * QBox 签名（docs/admin-image-hosting-plan.md 第三章）：
- *   signingStr = <path>?<query>\n   （GET 无 body；query 必须与实际请求逐字符一致）
- *   Authorization: QBox <AK>:<urlsafeB64(hmacSha1(SK, signingStr))>
+ * 按图床提供方分发：
+ *   - edgeone：服务端代理 EdgeOne-Imgbed（CNB 图床）的图片记录接口
+ *     （GET {edgeoneUrl}/image-records，服务端分页 limit/offset），
+ *     图床访问密码（可选 SITE_PASSWORD）在服务端换 Bearer token，凭据不出后端；
+ *     记录 {id,url,size,type,createdAt} 统一映射为 {key,url,fsize,mimeType,putTimeMs}。
+ *   - repo / custom：不提供服务端列表，返回 400 + 管理指引（仓库图在 git 仓库管理，
+ *     外部图床到其自身后台管理）。
  *
  * 单文件零本地 import（Edge 多模块 import 会 545，见 docs/admin-console-plan.md 十三章坑 12/15）。
  */
 
+import { listCustomImages } from "../../_shared/custom-images.js";
+import { listRepoImages } from "../../_shared/repo-images.js";
+
 const SESSION_COOKIE = "firefly_admin_token";
 const CONFIG_KEY = "image_hosting_config";
 const PAGE_LIMIT = 50;
+const IMGBED_TIMEOUT_MS = 15000;
 
 // ---------- 响应封装（内联） ----------
 function json(data, status = 200, extraHeaders = {}) {
@@ -110,92 +114,117 @@ function getKV(context) {
 	return null;
 }
 
-// ---------- 七牛 QBox 管理凭证（Web Crypto HMAC-SHA1） ----------
-function bytesToUrlsafeB64(bytes) {
-	let bin = "";
-	for (const b of bytes) bin += String.fromCharCode(b);
-	return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_");
-}
-async function hmacSha1(secret, message) {
-	const key = await crypto.subtle.importKey(
-		"raw",
-		new TextEncoder().encode(secret),
-		{ name: "HMAC", hash: "SHA-1" },
-		false,
-		["sign"],
-	);
-	const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
-	return new Uint8Array(sig);
-}
-async function qboxAuthorization(ak, sk, pathWithQuery) {
-	// QBox 签名串：path?query 后必须跟 \n（GET 无 body）
-	const sign = await hmacSha1(sk, `${pathWithQuery}\n`);
-	return `QBox ${ak}:${bytesToUrlsafeB64(sign)}`;
+// ---------- EdgeOne-Imgbed 鉴权（开放图床返回 null；设了 SITE_PASSWORD 时换 Bearer token） ----------
+async function fetchWithTimeout(url, init = {}) {
+	const ctrl = new AbortController();
+	const timer = setTimeout(() => ctrl.abort(), IMGBED_TIMEOUT_MS);
+	try {
+		return await fetch(url, { ...init, signal: ctrl.signal });
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
-export async function onRequestGet(context) {
+// 返回 { ok: true, token } 或 { ok: false, error }；开放图床（未设 SITE_PASSWORD）token 为 null
+async function getImgbedToken(config) {
+	const base = String(config.edgeoneUrl || "").replace(/\/+$/, "");
+	const password = String(config.edgeonePassword || "").trim();
+	if (!password) return { ok: true, token: null }; // 开放图床：记录接口无需鉴权
+	let resp;
+	try {
+		resp = await fetchWithTimeout(`${base}/api/auth/verify`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ password }),
+		});
+	} catch {
+		return { ok: false, error: "连接图床失败：请检查站点地址是否可达" };
+	}
+	let body = null;
+	try {
+		body = await resp.json();
+	} catch {
+		// 非 JSON 响应按鉴权失败处理
+	}
+	if (!resp.ok || body?.code !== 0) {
+		return {
+			ok: false,
+			error: `图床鉴权失败（HTTP ${resp.status}）：${body?.msg || "请检查站点地址与访问密码"}`,
+		};
+	}
+	const token = body?.data?.token;
+	if (!token || typeof token !== "string") {
+		return { ok: false, error: "图床鉴权未返回 token，请确认站点地址与访问密码" };
+	}
+	return { ok: true, token };
+}
+
+async function handleList(context) {
 	const auth = await requireAuth(context);
 	if (!auth.ok) return auth.response;
-
-	const ak = context.env?.QINIU_ACCESS_KEY;
-	const sk = context.env?.QINIU_SECRET_KEY;
-	if (!ak || !sk) {
-		return json({ error: "七牛密钥未配置：请在部署平台控制台配置 QINIU_ACCESS_KEY / QINIU_SECRET_KEY 并重新部署" }, 500);
-	}
 
 	const kv = getKV(context);
 	if (!kv) return json({ error: "KV 未绑定：FIREFLY_KV 全局变量不可用" }, 500);
 	const config = await kv.get(CONFIG_KEY, { type: "json" });
-	if (!config || !config.bucket) {
-		return badRequest("图床未配置：请先在系统设置 → 图床中填写空间名");
-	}
+	if (!config) return badRequest("图床未配置：请先在系统设置 → 图床中完成配置");
 
+	const offsetValue = Number(new URL(context.request.url).searchParams.get("marker") || 0);
+	if (!Number.isSafeInteger(offsetValue) || offsetValue < 0) return badRequest("分页游标无效");
+	if (config.provider === "repo") return json(await listRepoImages(context.env, config, offsetValue, PAGE_LIMIT));
+	if (config.provider === "custom") return json(await listCustomImages(config, offsetValue, PAGE_LIMIT));
+	if (config.provider !== "edgeone" || !config.edgeoneUrl) return badRequest("请先配置图床地址");
+
+	const base = String(config.edgeoneUrl).replace(/\/+$/, "");
+	const authResult = await getImgbedToken(config);
+	if (!authResult.ok) return json({ error: authResult.error }, 502);
+	const token = authResult.token;
+
+	// 服务端分页：marker 为下一页 offset（字符串游标，前端原样带回）
 	const url = new URL(context.request.url);
-	const scope = url.searchParams.get("scope") === "all" ? "all" : "prefix";
-	const marker = url.searchParams.get("marker") || "";
-	const prefix = scope === "prefix" && typeof config.prefix === "string" ? config.prefix : "";
-
-	// query 手工拼接：签名串与实际请求必须逐字符一致
+	const offset = Math.max(0, Number(url.searchParams.get("marker")) || 0);
 	const qs = new URLSearchParams();
-	qs.set("bucket", config.bucket);
+	qs.set("sort", "createdAt");
+	qs.set("dir", "desc");
 	qs.set("limit", String(PAGE_LIMIT));
-	if (prefix) qs.set("prefix", prefix);
-	if (marker) qs.set("marker", marker);
-	const pathWithQuery = `/list?${qs.toString()}`;
+	qs.set("offset", String(offset));
 
-	const authorization = await qboxAuthorization(ak, sk, pathWithQuery);
-	const resp = await fetch(`https://rsf.qiniuapi.com${pathWithQuery}`, {
-		method: "GET",
-		headers: {
-			Authorization: authorization,
-			"Content-Type": "application/x-www-form-urlencoded",
-		},
-	});
+	const headers = {};
+	if (token) headers.Authorization = `Bearer ${token}`;
+	const resp = await fetchWithTimeout(`${base}/image-records?${qs.toString()}`, { headers });
 
-	const text = await resp.text();
-	let data;
+	let body = null;
 	try {
-		data = JSON.parse(text);
+		body = await resp.json();
 	} catch {
-		data = null;
+		// 非 JSON 响应
 	}
-	if (!resp.ok) {
-		const msg = data?.error || `七牛 list 接口返回 ${resp.status}`;
+	if (!resp.ok || body?.code !== 0) {
+		if (resp.status === 401) {
+			return json({ error: "图床鉴权失败：请在「图床配置」中填写图床访问密码后保存" }, 502);
+		}
+		const msg = body?.msg || `图床列表接口返回 ${resp.status}`;
 		return json({ error: `拉取图片列表失败：${msg}` }, 502);
 	}
 
-	const domain = typeof config.domain === "string" ? config.domain : "";
-	const items = Array.isArray(data?.items)
-		? data.items.map((it) => ({
-				key: it.key,
-				url: domain ? `${domain}/${it.key}` : "",
-				fsize: typeof it.fsize === "number" ? it.fsize : 0,
-				// 七牛 putTime 是 100 纳秒单位，转毫秒供前端 new Date() 直用
-				putTimeMs: typeof it.putTime === "number" ? Math.floor(it.putTime / 10000) : 0,
-				mimeType: typeof it.mimeType === "string" ? it.mimeType : "",
-			}))
-		: [];
-	const nextMarker = typeof data?.marker === "string" ? data.marker : "";
+	const records = Array.isArray(body?.data?.records) ? body.data.records : [];
+	const total = typeof body?.data?.total === "number" ? body.data.total : records.length;
+	const items = records.map((r) => ({
+		key: String(r?.id ?? ""),
+		url: String(r?.url ?? ""),
+		fsize: typeof r?.size === "number" ? r.size : 0,
+		putTimeMs: typeof r?.createdAt === "number" ? r.createdAt : 0,
+		mimeType: typeof r?.type === "string" ? r.type : "",
+	}));
+	const hasMore = offset + records.length < total;
 
-	return json({ items, marker: nextMarker, hasMore: nextMarker !== "" });
+	return json({
+		items,
+		marker: hasMore ? String(offset + records.length) : "",
+		hasMore,
+	});
+}
+
+export async function onRequestGet(context) {
+	try { return await handleList(context); }
+	catch (error) { return json({ error: error.message || "图片列表获取失败" }, error.status || 502); }
 }

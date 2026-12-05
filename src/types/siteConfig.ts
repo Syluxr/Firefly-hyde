@@ -83,7 +83,13 @@ export type SiteConfig = {
 		navbarMode?: NavbarMode;
 		/** @deprecated 由 navbarMode 取代；true→fixed，false→static */
 		stickyNavbar?: boolean;
+		// 导航栏 Logo 是否跟随「个人资料」头像（profileConfig.avatar），开启后亮暗色共用该头像
+		followProfileAvatar?: boolean;
 	};
+
+	// 标签页图标（favicon）是否跟随导航栏头像：开启后 favicon 用导航栏头像的当前来源
+	// （个人资料头像或 navbar.logo），关闭则使用 favicon 列表配置
+	faviconFollowNavbar?: boolean;
 
 	// 页面开关配置
 	pages: {

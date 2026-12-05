@@ -86,60 +86,20 @@ main:
             console.log("JSON 校验通过");
             '
         - name: 📦️ 编译项目
-          # 双轨部署（DEPLOY_TARGET）：=cloudflare 时跳过 EdgeOne 链路（默认/空值 = edgeone，行为不变）
+          # EdgeOne 完整构建（包含统一管理后台 admin）
           # if: |
           #   [ "$CNB_COMMIT_MESSAGE_TITLE" = "BUILD" ]
           script: |
-            if [ "${DEPLOY_TARGET:-edgeone}" = "cloudflare" ]; then
-              echo "DEPLOY_TARGET=cloudflare：跳过 EdgeOne 构建"
-              exit 0
-            fi
             BUILD_ADMIN=1 pnpm build   #打包命令（包含 admin）
         - name: 🚚 部署到EdgeOne Pages
           # if: |
           #   [ "$CNB_COMMIT_MESSAGE_TITLE" = "BUILD" ]
           image: node:22
           script: |
-            if [ "${DEPLOY_TARGET:-edgeone}" = "cloudflare" ]; then
-              echo "DEPLOY_TARGET=cloudflare：跳过 EdgeOne 部署"
-              exit 0
-            fi
             npx edgeone pages deploy ./dist --name your-edgeone-project --token $EDGEONE_PAGES_API_TOKEN
         - name: 🧪 部署后状态确认
           script: |
-            if [ "${DEPLOY_TARGET:-edgeone}" = "cloudflare" ]; then
-              echo "DEPLOY_TARGET=cloudflare：跳过 EdgeOne 部署后确认"
-              exit 0
-            fi
             npx tsx scripts/verify-deploy.ts
-        - name: 📦️ 编译项目（Cloudflare）
-          # 双轨部署：仅 DEPLOY_TARGET=cloudflare 时执行
-          # 构建布局 CF_WORKERS=1 → dist/client；统一管理后台位于 admin/
-          # assemble 内部完成 admin 依赖安装 + 前端构建 + isomorphic-git bundle + Functions 装配
-          script: |
-            if [ "${DEPLOY_TARGET:-edgeone}" != "cloudflare" ]; then
-              echo "DEPLOY_TARGET≠cloudflare：跳过 Cloudflare 构建"
-              exit 0
-            fi
-            node admin/scripts/gen-routes.mjs
-            CF_WORKERS=1 pnpm build
-            BUILD_ADMIN_CF=1 node scripts/assemble-admin-dist-cf.mjs
-        - name: 🚚 部署到 Cloudflare Pages
-          # Functions（admin/functions）与静态产物（dist/client）一次上传；
-          # KV 绑定 FIREFLY_KV 与 secrets 为 Pages 项目级配置（见 DEPLOYMENT.md）
-          script: |
-            if [ "${DEPLOY_TARGET:-edgeone}" != "cloudflare" ]; then
-              echo "DEPLOY_TARGET≠cloudflare：跳过 Cloudflare 部署"
-              exit 0
-            fi
-            CF_PAGES_PROJECT="${CF_PAGES_PROJECT:?请在 CNB 流水线变量设置 CF_PAGES_PROJECT（CF Pages 项目名）}" node scripts/deploy-cf.mjs
-        - name: 🧪 CF 部署后状态确认
-          script: |
-            if [ "${DEPLOY_TARGET:-edgeone}" != "cloudflare" ]; then
-              echo "DEPLOY_TARGET≠cloudflare：跳过 CF 部署后确认"
-              exit 0
-            fi
-            CF_ORIGIN="${CF_ORIGIN:?请在 CNB 流水线变量设置 CF_ORIGIN（线上 CF 站点地址）}" npx tsx scripts/verify-deploy-cf.ts
 
 
 

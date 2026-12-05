@@ -325,3 +325,94 @@ html[data-has-wallpaper] #navbar[data-transparent-mode="semi"].navbar-sticky-sha
 :root.dark[data-has-wallpaper] #navbar[data-transparent-mode="semi"].navbar-sticky-shadow>div {
     box-shadow: inset 0 1px 0 var(--navbar-glass-highlight), 0 1px 0 var(--navbar-glass-hairline) !important;
 }
+
+/* ============================================
+ * 浮岛式导航栏外观（参考 MmzMing/my-blog 的三段浮岛观感）
+ * 只改视觉层：四周全圆角 + 悬浮投影 + 导航项胶囊高亮。
+ * 不动宽度、定位、壁纸透明与滚动显隐逻辑，避免影响
+ * sticky / dynamic 导航栏和 body padding 的高度基准。
+ *
+ * 注意：投影只能加 box-shadow，不能用 filter: drop-shadow ——
+ * filter 会让 #navbar 成为 backdrop root，使
+ * #navbar > div::before 的毛玻璃采样失效（见文件顶部说明）。
+ * ============================================ */
+
+/* 导航栏本体与内层容器同步四周圆角，投影才会跟着圆角走 */
+#navbar-wrapper #navbar {
+    border-radius: 1rem;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+}
+
+:root.dark #navbar-wrapper #navbar {
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+}
+
+/* 覆盖顶部贴边圆角（含全宽与各壁纸透明模式），统一成浮岛圆角 */
+#navbar-wrapper #navbar>div,
+#navbar-wrapper #navbar[data-full-width="true"]>div,
+html[data-has-wallpaper] #navbar-wrapper #navbar[data-transparent-mode]>div,
+html[data-has-wallpaper] #navbar-wrapper #navbar[data-transparent-mode][data-is-home="true"]>div,
+html[data-has-wallpaper] #navbar-wrapper #navbar[data-transparent-mode].scrolled>div,
+#navbar-wrapper #navbar[data-full-width="true"].scrolled>div,
+body.wallpaper-transparent #navbar-wrapper #navbar>div {
+    border-radius: 1rem !important;
+}
+
+/* 移动端保持通栏（原设计无圆角），避免小屏浮岛挤压内容 */
+@media (max-width: 767px) {
+    #navbar-wrapper #navbar,
+    #navbar-wrapper #navbar>div,
+    html[data-has-wallpaper] #navbar-wrapper #navbar[data-transparent-mode]>div {
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+}
+
+/* ── 导航项胶囊高亮（参考项目的滑动药丸简化为纯 CSS 过渡） ── */
+@media (min-width: 1024px) {
+
+    #navbar>div .dropdown-container>a,
+    #navbar>div .dropdown-container>button {
+        border-radius: 9999px;
+        transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+            color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 禁用各导航项自带的 expand-animation 底色，统一交给上面的胶囊 */
+    #navbar>div .dropdown-container>a::before,
+    #navbar>div .dropdown-container>button::before,
+    #navbar>div .dropdown-container>a:hover::before,
+    #navbar>div .dropdown-container>button:hover::before,
+    #navbar>div .dropdown-container>a:active::before,
+    #navbar>div .dropdown-container>button:active::before {
+        background-color: transparent !important;
+    }
+
+    #navbar>div .dropdown-container>a:hover,
+    #navbar>div .dropdown-container>button:hover {
+        background-color: color-mix(in oklch, var(--primary) 12%, transparent);
+        color: var(--primary);
+    }
+}
+
+/* ── 导航栏标题：手写签名体 ──
+ * 由 FontSetup 注入的 --font-signature 驱动（默认 Great Vibes，
+ * 中文字形缺失时回退系统行楷/草书栈）。
+ * 签名字体视觉偏小偏细，这里放大字号并给一点手写倾斜与极浅墨迹投影。 */
+.navbar-title-signature {
+    display: inline-block;
+    font-family: var(--font-signature);
+    font-size: 1.4rem;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0.015em;
+    transform: rotate(-2deg);
+    transform-origin: left center;
+    text-shadow: 0 1px 0 color-mix(in oklch, currentColor 14%, transparent);
+}
+
+@media (max-width: 767px) {
+    .navbar-title-signature {
+        font-size: 1.2rem;
+    }
+}

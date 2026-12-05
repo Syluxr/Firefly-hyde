@@ -70,6 +70,12 @@ export type FontSelectionConfig = {
 	/** 代码块字体 CSS 变量名（用于代码高亮和等宽字体场景） */
 	codeFont?: string;
 	/**
+	 * 签名/手写字体 CSS 变量名。
+	 * 用于导航栏标题、个人资料昵称与简介等装饰性文案，呈现手写签名观感。
+	 * 留空时不生效（相关区域回退到 `cursive` 系统草书栈）。
+	 */
+	signatureFont?: string;
+	/**
 	 * 本地字体子集化配置（构建时由 scripts/subset-fonts.ts 处理）
 	 * key 为 fonts 数组中对应的 cssVariable，value 为子集化选项。
 	 * 仅对 fontProviders.local() 的字体有效。

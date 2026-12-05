@@ -42,7 +42,8 @@ const EXT_BY_MIME = {
 };
 const EXT_BY_NAME = /\.(jpe?g|png|webp|avif|gif|bmp|ico)$/i;
 
-const DEFAULT_CONFIG = { provider: "qiniu", enabled: false, maxSizeMB: 10, repoDir: "public/images/uploads/" };
+// 缺省 provider 与 config.js 保持一致（custom），仅用于 KV 无数据时的合并兜底
+const DEFAULT_CONFIG = { provider: "custom", enabled: false, maxSizeMB: 10, repoDir: "public/images/uploads/" };
 
 function resolveExt(name, mime) {
 	const lower = String(mime || "").toLowerCase();

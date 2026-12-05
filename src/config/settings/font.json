@@ -8,9 +8,13 @@
 		"bannerSubtitleFont": "--font-inter",
 		"navbarTitleFont": "--font-chikushi-a-maru",
 		"codeFont": "--font-jetbrains-mono",
+		"signatureFont": "--font-great-vibes",
 		"subsetFonts": {
 			"--font-chikushi-a-maru": {
 				"extraChars": ""
+			},
+			"--font-great-vibes": {
+				"extraChars": ".-'&!?"
 			}
 		},
 		"switchable": {
@@ -122,6 +126,31 @@
 				"Microsoft YaHei",
 				"PingFang SC",
 				"sans-serif"
+			]
+		},
+		{
+			"name": "Great Vibes",
+			"cssVariable": "--font-great-vibes",
+			"provider": "local",
+			"options": {
+				"variants": [
+					{
+						"src": [
+							"./public/assets/fonts/GreatVibes-Regular-2.otf"
+						],
+						"weight": "400",
+						"style": "normal"
+					}
+				]
+			},
+			"fallbacks": [
+				"STXingkai",
+				"华文行楷",
+				"LiSu",
+				"隶书",
+				"KaiTi",
+				"楷体",
+				"cursive"
 			]
 		}
 	]

@@ -1,0 +1,24 @@
+[Unit]
+Description=Firefly blog administration API
+After=network.target
+ConditionPathExists=/opt/firefly/current/admin/server.mjs
+
+[Service]
+User=firefly-admin
+Group=firefly-admin
+WorkingDirectory=/opt/firefly/current/admin
+EnvironmentFile=/etc/firefly-admin.env
+ExecStart=/usr/bin/env HOST=127.0.0.1 PORT=8788 KV_FILE=/var/lib/firefly-admin/kv.json /opt/firefly-node/bin/node /opt/firefly/current/admin/server.mjs
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+StateDirectory=firefly-admin
+StateDirectoryMode=0750
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

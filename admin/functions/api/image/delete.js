@@ -1,21 +1,24 @@
 /**
- * /api/image/delete  删除七牛空间里的图片（Edge Functions，Edge Runtime）
+ * /api/image/delete  删除图片（Edge Functions，Edge Runtime）
  *
- *   POST { key } → { ok: true, key }
+ *   POST { key } → { ok, key }
  *
- * 服务端代理七牛 delete 接口（rs.qiniuapi.com/delete/<encodedEntry>，QBox 管理凭证）。
- * encodedEntry = urlsafeB64(bucket:key)。
+ * 按图床提供方分发：
+ *   - edgeone：服务端代理 EdgeOne-Imgbed 的图片记录删除接口
+ *     （DELETE {edgeoneUrl}/image-records?id=<key>&purge=1，彻底删除并联动清理源文件），
+ *     图床访问密码（可选 SITE_PASSWORD）在服务端换 Bearer token，凭据不出后端。
+ *     key 为记录 id（列表接口返回的 key 字段），白名单字符校验防参数注入。
+ *   - repo / custom：不提供服务端删除，返回 400 + 管理指引。
  *
- * ⚠️ 删除不做全局引用检查（URL 可能已写进文章/说说/资料等处，删后引用处图裂）——
- * 前端 Popconfirm 强确认 + 警示文案兜底（docs/admin-image-hosting-plan.md 第九章风险 1，站长已知悉）。
- * 另：CDN 缓存可能让已删图片短时间仍可访问，非 bug。
- *
- * QBox 签名：signingStr = <path>\n（无 query 无 body）
  * 单文件零本地 import（Edge 多模块 import 会 545，见 docs/admin-console-plan.md 十三章坑 12/15）。
  */
 
+import { deleteCustomImage } from "../../_shared/custom-images.js";
+import { deleteRepoImage } from "../../_shared/repo-images.js";
+
 const SESSION_COOKIE = "firefly_admin_token";
 const CONFIG_KEY = "image_hosting_config";
+const IMGBED_TIMEOUT_MS = 20000;
 
 // ---------- 响应封装（内联） ----------
 function json(data, status = 200, extraHeaders = {}) {
@@ -109,43 +112,54 @@ function getKV(context) {
 	return null;
 }
 
-// ---------- 七牛 QBox 管理凭证（Web Crypto HMAC-SHA1） ----------
-function bytesToUrlsafeB64(bytes) {
-	let bin = "";
-	for (const b of bytes) bin += String.fromCharCode(b);
-	return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_");
-}
-function utf8ToUrlsafeB64(str) {
-	return bytesToUrlsafeB64(new TextEncoder().encode(str));
-}
-async function hmacSha1(secret, message) {
-	const key = await crypto.subtle.importKey(
-		"raw",
-		new TextEncoder().encode(secret),
-		{ name: "HMAC", hash: "SHA-1" },
-		false,
-		["sign"],
-	);
-	const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
-	return new Uint8Array(sig);
+// ---------- EdgeOne-Imgbed 鉴权（开放图床返回 null；设了 SITE_PASSWORD 时换 Bearer token） ----------
+async function fetchWithTimeout(url, init = {}) {
+	const ctrl = new AbortController();
+	const timer = setTimeout(() => ctrl.abort(), IMGBED_TIMEOUT_MS);
+	try {
+		return await fetch(url, { ...init, signal: ctrl.signal });
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
-export async function onRequestPost(context) {
+// 返回 { ok: true, token } 或 { ok: false, error }；开放图床（未设 SITE_PASSWORD）token 为 null
+async function getImgbedToken(config) {
+	const base = String(config.edgeoneUrl || "").replace(/\/+$/, "");
+	const password = String(config.edgeonePassword || "").trim();
+	if (!password) return { ok: true, token: null };
+	let resp;
+	try {
+		resp = await fetchWithTimeout(`${base}/api/auth/verify`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ password }),
+		});
+	} catch {
+		return { ok: false, error: "连接图床失败：请检查站点地址是否可达" };
+	}
+	let body = null;
+	try {
+		body = await resp.json();
+	} catch {
+		// 非 JSON 响应按鉴权失败处理
+	}
+	if (!resp.ok || body?.code !== 0) {
+		return {
+			ok: false,
+			error: `图床鉴权失败（HTTP ${resp.status}）：${body?.msg || "请检查站点地址与访问密码"}`,
+		};
+	}
+	const token = body?.data?.token;
+	if (!token || typeof token !== "string") {
+		return { ok: false, error: "图床鉴权未返回 token，请确认站点地址与访问密码" };
+	}
+	return { ok: true, token };
+}
+
+async function handleDelete(context) {
 	const auth = await requireAuth(context);
 	if (!auth.ok) return auth.response;
-
-	const ak = context.env?.QINIU_ACCESS_KEY;
-	const sk = context.env?.QINIU_SECRET_KEY;
-	if (!ak || !sk) {
-		return json({ error: "七牛密钥未配置：请在部署平台控制台配置 QINIU_ACCESS_KEY / QINIU_SECRET_KEY 并重新部署" }, 500);
-	}
-
-	const kv = getKV(context);
-	if (!kv) return json({ error: "KV 未绑定：FIREFLY_KV 全局变量不可用" }, 500);
-	const config = await kv.get(CONFIG_KEY, { type: "json" });
-	if (!config || !config.bucket) {
-		return badRequest("图床未配置：请先在系统设置 → 图床中填写空间名");
-	}
 
 	let body;
 	try {
@@ -154,32 +168,65 @@ export async function onRequestPost(context) {
 		return badRequest("请求体解析失败");
 	}
 	const key = typeof body?.key === "string" ? body.key.trim() : "";
-	if (!key) return badRequest("缺少要删除的图片 key");
+	if (!key || key.length > 1024) return badRequest("图片标识无效");
 
-	// encodedEntry = urlsafeB64(bucket:key)；签名串 = /delete/<encodedEntry>\n
-	const encodedEntry = utf8ToUrlsafeB64(`${config.bucket}:${key}`);
-	const path = `/delete/${encodedEntry}`;
-	const sign = await hmacSha1(sk, `${path}\n`);
-	const authorization = `QBox ${ak}:${bytesToUrlsafeB64(sign)}`;
+	const kv = getKV(context);
+	if (!kv) return json({ error: "KV 未绑定：FIREFLY_KV 全局变量不可用" }, 500);
+	const config = await kv.get(CONFIG_KEY, { type: "json" });
+	if (!config) return badRequest("图床未配置：请先在系统设置 → 图床中完成配置");
 
-	const resp = await fetch(`https://rs.qiniuapi.com${path}`, {
-		method: "POST",
-		headers: {
-			Authorization: authorization,
-			"Content-Type": "application/x-www-form-urlencoded",
-		},
-	});
-
-	// 七牛 delete 成功返回 200 空 body；612 = 文件不存在（视为已删，幂等处理）
-	if (resp.ok || resp.status === 612) {
+	if (config.provider === "repo") {
+		await deleteRepoImage(context.env, config, key);
 		return json({ ok: true, key });
 	}
-	const text = await resp.text();
-	let msg = `七牛 delete 接口返回 ${resp.status}`;
-	try {
-		msg = JSON.parse(text)?.error || msg;
-	} catch {
-		// 非 JSON 响应保留状态码提示
+	if (config.provider === "custom") {
+		await deleteCustomImage(config, key);
+		return json({ ok: true, key });
 	}
-	return json({ error: `删除失败：${msg}` }, 502);
+	if (config.provider !== "edgeone" || !config.edgeoneUrl) return badRequest("请先配置图床地址");
+	if (!/^[A-Za-z0-9_]{1,128}$/.test(key)) return badRequest("非法的图片记录 ID");
+
+	const base = String(config.edgeoneUrl).replace(/\/+$/, "");
+	const authResult = await getImgbedToken(config);
+	if (!authResult.ok) return json({ error: authResult.error }, 502);
+
+	// 彻底删除：imgbed 服务端联动删除源文件（CNB/S3），全部成功才删记录；
+	// 源文件删除失败时记录保留在 imgbed 回收站可重试（sourceFailed > 0）
+	const qs = new URLSearchParams();
+	qs.set("id", key);
+	qs.set("purge", "1");
+	const headers = {};
+	if (authResult.token) headers.Authorization = `Bearer ${authResult.token}`;
+
+	const resp = await fetchWithTimeout(`${base}/image-records?${qs.toString()}`, {
+		method: "DELETE",
+		headers,
+	});
+	let respBody = null;
+	try {
+		respBody = await resp.json();
+	} catch {
+		// 非 JSON 响应
+	}
+	if (!resp.ok || respBody?.code !== 0) {
+		if (resp.status === 401) {
+			return json({ error: "图床鉴权失败：请在「图床配置」中填写图床访问密码后保存" }, 502);
+		}
+		const msg = respBody?.msg || `图床删除接口返回 ${resp.status}`;
+		return json({ error: `删除失败：${msg}` }, 502);
+	}
+	// 彻底删除失败（源文件残留）：如实上报，记录仍在图床回收站可重试
+	if (typeof respBody?.data?.sourceFailed === "number" && respBody.data.sourceFailed > 0) {
+		return json(
+			{ error: "源文件删除失败，图片已移入图床回收站（30 天内可重试彻底删除）" },
+			502,
+		);
+	}
+
+	return json({ ok: true, key });
+}
+
+export async function onRequestPost(context) {
+	try { return await handleDelete(context); }
+	catch (error) { return json({ error: error.message || "图片删除失败" }, error.status || 502); }
 }

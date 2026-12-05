@@ -45,17 +45,34 @@ export function LoginPage() {
 
 	return (
 		<div
+			className="admin-login-bg"
 			style={{
 				display: "flex",
 				alignItems: "center",
 				justifyContent: "center",
 				minHeight: "100vh",
-				background: "var(--semi-color-bg-0)",
 				padding: 16,
 			}}
 		>
+			<Button href="/" style={{ position: "absolute", top: 16, left: 16 }}>
+				← 返回博客
+			</Button>
 			{/* 小屏跟随容器收窄(容器有 16px padding),桌面 flex 居中下等价于原 width:400 */}
-			<Card style={{ width: "100%", maxWidth: 400 }} title="Firefly 管理后台">
+			<Card
+				className="admin-login-card"
+				style={{ width: "100%", maxWidth: 400 }}
+				title={
+					<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+							<path
+								d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"
+								fill="var(--semi-color-primary)"
+							/>
+						</svg>
+						Firefly 管理后台
+					</span>
+				}
+			>
 				{errorMsg ? (
 					<Banner
 						type="danger"

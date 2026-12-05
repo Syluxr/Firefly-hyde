@@ -16,6 +16,7 @@ import type {
  * - selected 中的非 "system" 值
  * - bannerTitleFont / bannerSubtitleFont / navbarTitleFont 区域覆盖
  * - codeFont 代码块字体
+ * - signatureFont 签名/手写字体
  *
  * @returns 去重后的 CSS 变量名集合（如 "--font-inter"）
  */
@@ -37,6 +38,7 @@ export function collectUsedFontCssVars(
 	if (config.bannerSubtitleFont) used.add(config.bannerSubtitleFont);
 	if (config.navbarTitleFont) used.add(config.navbarTitleFont);
 	if (config.codeFont) used.add(config.codeFont);
+	if (config.signatureFont) used.add(config.signatureFont);
 
 	return used;
 }

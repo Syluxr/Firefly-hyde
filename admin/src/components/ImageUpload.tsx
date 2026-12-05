@@ -1,5 +1,5 @@
 // 可复用的图片直传组件：包装 Semi Upload（customRequest 接管上传行为）
-// 实际上传逻辑见 @/utils/qiniuUpload.uploadImage（按图床 provider 分发，与 Markdown 编辑器共用）
+// 实际上传逻辑见 @/utils/imageUpload.uploadImage（按图床 provider 分发，与 Markdown 编辑器共用）
 import { IconUpload } from "@douyinfe/semi-icons";
 import { Button, Spin, Toast, Upload } from "@douyinfe/semi-ui";
 import type { customRequestArgs } from "@douyinfe/semi-ui/lib/es/upload";
@@ -12,10 +12,10 @@ import {
 	useState,
 } from "react";
 import { imageHostingApi } from "@/api/imageHosting";
-import { uploadImage } from "@/utils/qiniuUpload";
+import { uploadImage } from "@/utils/imageUpload";
 
-interface QiniuUploadProps {
-	/** 每张图直传成功后的回调（url = 后端权威拼接的最终访问地址） */
+interface ImageUploadProps {
+	/** 每张图直传成功后的回调（url = 图床返回的最终访问地址） */
 	onUploaded: (url: string, key: string) => void;
 	/** 触发器；不传且非拖拽模式时默认渲染「上传图片」按钮 */
 	children?: ReactNode;
@@ -27,13 +27,13 @@ interface QiniuUploadProps {
 	disabled?: boolean;
 }
 
-export function QiniuUpload({
+export function ImageUpload({
 	onUploaded,
 	children,
 	draggable = false,
 	showUploadList = true,
 	disabled = false,
-}: QiniuUploadProps) {
+}: ImageUploadProps) {
 	// 与配置 Tab 共享同一份 React Query 缓存：拿 provider / enabled / maxSizeMB 做前置校验
 	const { data: config } = useQuery({
 		queryKey: ["image-hosting-config"],
@@ -75,7 +75,7 @@ export function QiniuUpload({
 		[onUploaded, config],
 	);
 
-	const provider = config?.provider ?? "qiniu";
+	const provider = config?.provider ?? "custom";
 	const notEnabled = config?.enabled !== true;
 	const maxSizeMB = config?.maxSizeMB ?? 10;
 	const triggerDisabled = disabled || notEnabled || uploading;
@@ -102,12 +102,12 @@ export function QiniuUpload({
 		? "图片上传未启用：请先在「图床配置」中填写并启用"
 		: provider === "repo"
 			? `图片将提交进仓库（构建后约 3–5 分钟可用），单张不超过 ${maxSizeMB}MB`
-			: provider === "custom"
-				? `上传到外部图床，单张不超过 ${maxSizeMB}MB`
-				: `支持 image/*，单张不超过 ${maxSizeMB}MB`;
+			: provider === "edgeone"
+				? `上传到 EdgeOne-Imgbed 图床，单张不超过 ${maxSizeMB}MB`
+				: `上传到外部图床，单张不超过 ${maxSizeMB}MB`;
 
 	return (
-		// Semi Spin 包裹：上传中（含转码/签发/直传）显示遮罩
+		// Semi Spin 包裹：上传中（含转码/直传）显示遮罩
 		// 文档：https://semi.design/zh-CN/feedback/spin
 		// 嵌入场景 showUploadList=false 时没有文件列表进度，遮罩是主要反馈
 		<Spin spinning={uploading} tip="图片上传中…">

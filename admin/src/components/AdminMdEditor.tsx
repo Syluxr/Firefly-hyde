@@ -1,7 +1,7 @@
 // 管理后台统一 Markdown 编辑器封装:
 // 桌面保持 md-editor-rt 默认形态(全量工具栏 + 左右双栏实时预览),与原直用 MdEditor 完全一致;
 // 移动端精简工具栏、关闭右侧实时预览(单栏编辑),previewOnly 是单栏下唯一预览入口,必须保留。
-// 工具栏「图片」上传走七牛直传（onUploadImg），与封面 QiniuUpload 共用 uploadFileToQiniu。
+// 工具栏「图片」上传走图床直传（onUploadImg，按 provider 分发），与封面 ImageUpload 共用 imageUpload 工具。
 import { Spin, Toast } from "@douyinfe/semi-ui";
 import { useQuery } from "@tanstack/react-query";
 import { MdEditor, type ToolbarNames } from "md-editor-rt";
@@ -10,7 +10,7 @@ import { useCallback, useState } from "react";
 import { imageHostingApi } from "@/api/imageHosting";
 import { useIsDark } from "@/hooks/useIsDark";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { uploadFilesToQiniu } from "@/utils/qiniuUpload";
+import { uploadFiles } from "@/utils/imageUpload";
 
 // 小屏精简工具栏:保留高频写作项;"-" 为分隔符,"=" 后的项靠右;previewOnly 置于末位
 const MOBILE_TOOLBARS: ToolbarNames[] = [
@@ -48,7 +48,7 @@ export function AdminMdEditor({
 	const dark = useIsDark();
 	const [uploading, setUploading] = useState(false);
 
-	// 与图床配置页/QiniuUpload 共享缓存，避免每次点图片都打 config
+	// 与图床配置页/ImageUpload 共享缓存，避免每次点图片都打 config
 	const { data: config } = useQuery({
 		queryKey: ["image-hosting-config"],
 		queryFn: () => imageHostingApi.getConfig(),
@@ -66,16 +66,16 @@ export function AdminMdEditor({
 			) => void,
 		) => {
 			if (!files.length) return;
-			// config 尚未拉回时不在此拦截，交给 uploadFilesToQiniu 内再拉/校验
+			// config 尚未拉回时不在此拦截，交给 uploadFiles 内再拉/校验
 			if (config && config.enabled !== true) {
 				Toast.error("图片上传未启用：请先到「图床配置」启用");
 				return;
 			}
 			setUploading(true);
 			try {
-				const results = await uploadFilesToQiniu(files, { config });
+				const results = await uploadFiles(files, { config });
 				if (!results.length) {
-					// 全部失败时 uploadFilesToQiniu 已逐张 Toast
+					// 全部失败时 uploadFiles 已逐张 Toast
 					return;
 				}
 				callback(

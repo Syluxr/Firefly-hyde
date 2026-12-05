@@ -83,6 +83,33 @@ const baseFontsList: FontDefinition[] = [
 		},
 		fallbacks: ["Noto Sans SC", "Microsoft YaHei", "PingFang SC", "sans-serif"],
 	},
+	// ─── 手写签名 / 草书字体 ───
+	// 用于导航栏标题、个人资料昵称与简介，呈现手写签名观感（对应参考站点底部签名效果）。
+	// Great Vibes 只覆盖拉丁字符，中文按 fallbacks 里的系统行楷/隶书回退。
+	{
+		name: "Great Vibes",
+		cssVariable: "--font-great-vibes",
+		provider: "local",
+		options: {
+			variants: [
+				{
+					src: ["./public/assets/fonts/GreatVibes-Regular-2.otf"],
+					weight: "400",
+					style: "normal",
+				},
+			],
+		},
+		// 中文草书回退栈：Windows 华文行楷/隶书，macOS 行楷，最后 cursive 兜底
+		fallbacks: [
+			"STXingkai",
+			"华文行楷",
+			"LiSu",
+			"隶书",
+			"KaiTi",
+			"楷体",
+			"cursive",
+		],
+	},
 ];
 
 // ─── 字体选择与区域覆盖 ─────────────────────────────────────
@@ -103,6 +130,8 @@ const baseFontConfig: FontSelectionConfig = {
 	navbarTitleFont: "--font-chikushi-a-maru",
 	// 代码块字体（用于代码高亮和等宽字体场景）
 	codeFont: "--font-jetbrains-mono",
+	// 签名/手写字体：导航栏标题、个人资料昵称与简介使用（对应参考站点的签名观感）
+	signatureFont: "--font-great-vibes",
 
 	// 本地字体子集化配置（构建时由 scripts/subset-fonts.ts 处理）
 	// key 为 fonts 数组中对应的 cssVariable，value 为子集化选项
@@ -110,6 +139,11 @@ const baseFontConfig: FontSelectionConfig = {
 		"--font-chikushi-a-maru": {
 			// 额外包含的字符
 			extraChars: "",
+		},
+		// 签名字体只覆盖拉丁字符，子集化后体积很小；
+		// extraChars 收录常用标点，避免名字里带 . - ' 时缺字
+		"--font-great-vibes": {
+			extraChars: ".-'&!?",
 		},
 	},
 

@@ -41,7 +41,6 @@ const DOMAINS = [
 	"expressive-code",
 	"mermaid",
 	"plantuml",
-	"ad",
 	"dynamic",
 	"gallery",
 	"font",
@@ -72,7 +71,6 @@ const { relationshipConfig } = await import("../src/config/relationshipConfig");
 const { expressiveCodeConfig } = await import("../src/config/expressiveCodeConfig");
 const { mermaidConfig } = await import("../src/config/mermaidConfig");
 const { plantumlConfig } = await import("../src/config/plantumlConfig");
-const { adSettings } = await import("../src/config/adConfig");
 const { dynamicConfig } = await import("../src/config/dynamicConfig");
 const { galleryConfig } = await import("../src/config/galleryConfig");
 const { fontConfig, fontsList } = await import("../src/config/fontConfig");
@@ -157,7 +155,6 @@ const docs: Record<string, unknown> = {
 	"expressive-code": expressiveCodeConfig,
 	mermaid: mermaidConfig,
 	plantuml: plantumlConfig,
-	ad: adSettings,
 	dynamic: dynamicConfig,
 	gallery: galleryConfig,
 	font: { fontConfig, fontsList },

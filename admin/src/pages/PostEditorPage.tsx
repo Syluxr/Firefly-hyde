@@ -26,7 +26,7 @@ import {
 } from "@/api/posts";
 import { AdminMdEditor } from "@/components/AdminMdEditor";
 import { BusySpin } from "@/components/BusySpin";
-import { QiniuUpload } from "@/components/QiniuUpload";
+import { ImageUpload } from "@/components/ImageUpload";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { usePageShell } from "@/hooks/usePageShell";
 
@@ -140,7 +140,7 @@ function EditorForm({
 			/>
 			{/* 封面/slug 行。
 			    - 上传按钮用 Form.Slot 占位同高 label，与 Form.Input 字段外壳对齐（裸 Button 会偏上/偏中）。
-			    - 桌面：flex 底对齐；封面 URL 弹性拉长（原 320 过短，长七牛链被截断）。
+			    - 桌面：flex 底对齐；封面 URL 弹性拉长（原 320 过短，长图床链被截断）。
 			    - 小屏块级流式，避免换行基线错位。同一棵树只切容器/宽度，避免卸载丢值。 */}
 			<div
 				style={
@@ -166,12 +166,12 @@ function EditorForm({
 				/>
 				{/* Form.Slot + 不可见 label：与左侧 Input 的 label 行等高，按钮贴输入框底边 */}
 				<Form.Slot label={<span style={{ visibility: "hidden" }}>上传</span>}>
-					<QiniuUpload
+					<ImageUpload
 						onUploaded={(url) => formApi.setValue("image", url)}
 						showUploadList={false}
 					>
 						<Button icon={<IconUpload />}>上传封面</Button>
-					</QiniuUpload>
+					</ImageUpload>
 				</Form.Slot>
 				<Form.Input
 					field="slug"

@@ -45,7 +45,7 @@ import {
 } from "@/api/config";
 import { AdminPhotoProvider } from "@/components/AdminPhotoProvider";
 import { BusySpin } from "@/components/BusySpin";
-import { QiniuUpload } from "@/components/QiniuUpload";
+import { ImageUpload } from "@/components/ImageUpload";
 import {
 	DOMAIN_SCHEMAS,
 	GROUP_ORDER,
@@ -243,9 +243,9 @@ function ImageUrlField({
 					onChange={onChange}
 					placeholder={placeholder ?? "图片 URL（粘贴或上传）"}
 				/>
-				<QiniuUpload onUploaded={(url) => onChange(url)} showUploadList={false}>
+				<ImageUpload onUploaded={(url) => onChange(url)} showUploadList={false}>
 					<Button>上传</Button>
-				</QiniuUpload>
+				</ImageUpload>
 			</div>
 			{value.trim() ? (
 				<div style={{ marginTop: 8 }}>

@@ -57,6 +57,16 @@ const navbarTitleFontVar = fontConfig.enable
 	? fontConfig.navbarTitleFont || ""
 	: "";
 const codeFontVar = fontConfig.enable ? fontConfig.codeFont || "" : "";
+// 签名/手写字体：仅用于导航栏标题与个人资料等装饰性文案，不参与正文字体切换
+const signatureFontVar = fontConfig.enable
+	? fontConfig.signatureFont || ""
+	: "";
+// 签名区在未配置字体或拉丁字形缺失时的系统草书兜底栈
+const SIGNATURE_FALLBACK_STACK =
+	'"STXingkai", "华文行楷", "LiSu", "隶书", "KaiTi", "楷体", cursive';
+const signatureFontFamily = signatureFontVar
+	? `var(${signatureFontVar}, ${SIGNATURE_FALLBACK_STACK})`
+	: SIGNATURE_FALLBACK_STACK;
 // --font-code 由 fontConfig.codeFont 决定，行内代码和代码块统一引用它
 // 末尾始终带 MONO_FONT_STACK 保底，避免 codeFont 为空时 var() 解析失败导致字体回退到正文字体
 const codeFontFamily = codeFontVar
@@ -107,6 +117,7 @@ const originalNavbarTitle = navbarTitleFontVar
   set:html={`
   :root {
     --font-code: ${codeFontFamily};
+    --font-signature: ${signatureFontFamily};
     ${bannerTitleFontVar ? `--font-banner-title: var(${bannerTitleFontVar}, inherit);` : ""}
     ${bannerSubtitleFontVar ? `--font-banner-subtitle: var(${bannerSubtitleFontVar}, inherit);` : ""}
     ${navbarTitleFontVar ? `--font-navbar-title: var(${navbarTitleFontVar}, inherit);` : ""}

@@ -4,11 +4,15 @@
  *   GET  读业务配置（供配置页回显 + 上传组件取域名/前缀），KV 无数据时返回默认值
  *   PUT  存业务配置（字段白名单校验，非法值 400）
  *
- * 存储设计（docs/admin-image-hosting-plan.md 第五章，路径 A）：配置存 KV 单 key
- * `image_hosting_config`。provider=qiniu 时不含密钥（AK/SK 只在环境变量，见 token 签发接口）；
- * provider=custom 的外部图床 Token/上传码存本 KV（登录后台可读）；provider=repo 无第三方凭据。
- * 配置模型：{ provider, bucket, domain, region, prefix, repoDir, customUrl, customToken,
- *   customAuthMode, customFileField, customUrlField, maxSizeMB, enabled, convertEnabled, convertFormat }
+ * 存储设计：配置存 KV 单 key `image_hosting_config`。各提供方凭据只存本站 KV（登录后台可读）；
+ * provider=repo 无第三方凭据；provider=edgeone 的 PicGo 上传码 / 图床访问密码存本 KV；
+ * provider=custom 的外部图床 Token / 上传码存本 KV。
+ * 配置模型：{ provider, repoDir, customUrl, customToken, customAuthMode, customFileField,
+ *   customUrlField, edgeoneUrl, edgeoneToken, edgeonePassword,
+ *   maxSizeMB, enabled, convertEnabled, convertFormat }
+ *
+ * 七牛提供方与其 bucket/domain/region/prefix 字段已于 2026-12 移除：旧 KV 数据中的
+ * 七牛字段被白名单忽略，provider=qiniu 自动回退为 custom 且保持 enabled=false，避免误传。
  *
  * 为什么放 Edge Functions + 单文件零本地 import：KV 只有 Edge 能访问，而 Edge 多模块
  * import 会 545 且无日志（见 docs/admin-console-plan.md 十三章坑 12/15）。同 quotes/index.js，
@@ -18,31 +22,31 @@
 const SESSION_COOKIE = "firefly_admin_token";
 const DATA_KEY = "image_hosting_config";
 
-// 图床提供方白名单：qiniu=七牛云（缺省）；repo=直接提交进仓库静态目录（无图床）；custom=外部图床（兼容 CloudFlare-ImgBed 等）
-const PROVIDERS = ["qiniu", "repo", "custom"];
+// 图床提供方白名单：repo=直接提交进仓库静态目录（无图床）；custom=外部图床（兼容 CloudFlare-ImgBed 等）；
+// edgeone=EdgeOne-Imgbed（CNB 图床：PicGo 兼容上传 + 图片记录管理）
+const PROVIDERS = ["repo", "custom", "edgeone"];
+// 缺省提供方：外部图床（上传默认关闭，需先填写接口地址）
+const DEFAULT_PROVIDER = "custom";
 
 // 外部图床认证传递方式：header=Authorization Bearer；query=?authCode=...
 const CUSTOM_AUTH_MODES = ["header", "query"];
-
-// 七牛存储区域白名单（上传/管理域名映射在 token 接口做，这里只存代号）
-const REGIONS = ["z0", "z1", "z2", "na0", "as0"];
 
 // 上传时转换的目标格式白名单（转码在浏览器本地做，这里只存偏好）
 const CONVERT_FORMATS = ["webp", "avif"];
 
 // 默认配置：未配置时 GET 返回它；enabled 默认 false，防止半配置状态上传失败
 const DEFAULT_CONFIG = {
-	provider: "qiniu",
-	bucket: "",
-	domain: "",
-	region: "z0",
-	prefix: "blog-img/",
+	provider: DEFAULT_PROVIDER,
 	repoDir: "public/images/uploads/",
 	customUrl: "",
 	customToken: "",
+	customManageToken: "",
 	customAuthMode: "header",
 	customFileField: "file",
 	customUrlField: "",
+	edgeoneUrl: "",
+	edgeoneToken: "",
+	edgeonePassword: "",
 	maxSizeMB: 10,
 	enabled: false,
 	convertEnabled: false,
@@ -147,48 +151,18 @@ function getKV(context) {
 function normalizeConfig(input, existing = DEFAULT_CONFIG) {
 	if (!input || typeof input !== "object") return { error: "请求体必须是配置对象" };
 
-	const rawProvider = input.provider === undefined ? existing.provider || "qiniu" : input.provider;
-	if (typeof rawProvider !== "string" || !PROVIDERS.includes(rawProvider)) {
+	// 七牛为已移除的旧提供方：存量配置一律回退缺省值（并关闭上传，防半配置误传）
+	const rawProvider =
+		input.provider === undefined ? existing.provider || DEFAULT_PROVIDER : input.provider;
+	let provider =
+		typeof rawProvider === "string" && PROVIDERS.includes(rawProvider)
+			? rawProvider
+			: rawProvider === "qiniu"
+				? DEFAULT_PROVIDER
+				: null;
+	if (provider === null) {
 		return { error: `图床提供方必须是 ${PROVIDERS.join(" / ")} 之一` };
 	}
-	const provider = rawProvider;
-
-	const bucket =
-		input.bucket === undefined
-			? String(existing.bucket || "")
-			: typeof input.bucket === "string"
-				? input.bucket.trim()
-				: "";
-	let domain =
-		input.domain === undefined
-			? String(existing.domain || "")
-			: typeof input.domain === "string"
-				? input.domain.trim()
-				: "";
-	// 域名统一去掉尾部斜杠，拼 URL 时由后端补（避免 domain//key 双斜杠）
-	domain = domain.replace(/\/+$/, "");
-	if (domain !== "" && !/^https?:\/\//.test(domain)) {
-		return { error: "访问域名必须以 http:// 或 https:// 开头" };
-	}
-
-	const region =
-		input.region === undefined
-			? String(existing.region || "z0")
-			: typeof input.region === "string"
-				? input.region
-				: "";
-	if (!REGIONS.includes(region)) {
-		return { error: `存储区域必须是 ${REGIONS.join(" / ")} 之一` };
-	}
-
-	let prefix =
-		input.prefix === undefined
-			? String(existing.prefix || "")
-			: typeof input.prefix === "string"
-				? input.prefix.trim()
-				: "";
-	// 前缀不允许以 / 开头（七牛 key 无根斜杠概念，避免生成 //xxx key）
-	prefix = prefix.replace(/^\/+/, "");
 
 	// repo 模式目标目录：强制落在 public/ 下，防目录穿越或误写源码
 	let repoDir =
@@ -249,19 +223,42 @@ function normalizeConfig(input, existing = DEFAULT_CONFIG) {
 				? input.customUrlField.trim()
 				: "";
 
+	// edgeone（EdgeOne-Imgbed / CNB 图床）字段
+	const edgeoneUrl =
+		(input.edgeoneUrl === undefined
+			? String(existing.edgeoneUrl || "")
+			: typeof input.edgeoneUrl === "string"
+				? input.edgeoneUrl.trim()
+				: "").replace(/\/+$/, "");
+	if (edgeoneUrl !== "" && !/^https?:\/\//.test(edgeoneUrl)) {
+		return { error: "图床站点地址必须以 http:// 或 https:// 开头" };
+	}
+	const edgeoneToken =
+		input.edgeoneToken === undefined
+			? String(existing.edgeoneToken || "")
+			: typeof input.edgeoneToken === "string"
+				? input.edgeoneToken.trim()
+				: "";
+	const edgeonePassword =
+		input.edgeonePassword === undefined
+			? String(existing.edgeonePassword || "")
+			: typeof input.edgeonePassword === "string"
+				? input.edgeonePassword.trim()
+				: "";
+
 	const maxSizeMB = Number(input.maxSizeMB);
 	if (!Number.isFinite(maxSizeMB) || maxSizeMB < 1 || maxSizeMB > 100) {
 		return { error: "上传大小上限必须是 1~100 之间的数字（MB）" };
 	}
 
-	const enabled = input.enabled === true;
+	const enabled = input.enabled === true && rawProvider !== "qiniu";
 	// 启用时按 provider 检查硬前提
 	if (enabled) {
-		if (provider === "qiniu" && (bucket === "" || domain === "")) {
-			return { error: "启用七牛图床前必须先填写空间名和访问域名" };
-		}
 		if (provider === "custom" && customUrl === "") {
 			return { error: "启用外部图床前必须先填写上传接口地址" };
+		}
+		if (provider === "edgeone" && edgeoneUrl === "") {
+			return { error: "启用 EdgeOne-Imgbed 图床前必须先填写站点地址" };
 		}
 	}
 
@@ -276,16 +273,16 @@ function normalizeConfig(input, existing = DEFAULT_CONFIG) {
 	return {
 		config: {
 			provider,
-			bucket,
-			domain,
-			region,
-			prefix,
 			repoDir,
 			customUrl,
 			customToken,
+			customManageToken: String(input.customManageToken === undefined ? existing.customManageToken || "" : input.customManageToken).trim(),
 			customAuthMode,
 			customFileField,
 			customUrlField,
+			edgeoneUrl,
+			edgeoneToken,
+			edgeonePassword,
 			maxSizeMB: Math.round(maxSizeMB),
 			enabled,
 			convertEnabled,
@@ -298,7 +295,13 @@ function normalizeConfig(input, existing = DEFAULT_CONFIG) {
 async function handleGet(_context, kv) {
 	const stored = await kv.get(DATA_KEY, { type: "json" });
 	// 与默认值合并：日后新增配置项时，旧 KV 数据也能补全字段
-	const config = stored && typeof stored === "object" ? { ...DEFAULT_CONFIG, ...stored } : DEFAULT_CONFIG;
+	const merged = stored && typeof stored === "object" ? { ...DEFAULT_CONFIG, ...stored } : DEFAULT_CONFIG;
+	const config = Object.fromEntries(Object.keys(DEFAULT_CONFIG).map((key) => [key, merged[key]]));
+	// 七牛旧配置读回时回退缺省值，避免前端出现已移除的提供方
+	if (!PROVIDERS.includes(config.provider)) {
+		config.provider = DEFAULT_PROVIDER;
+		config.enabled = false;
+	}
 	return json(config);
 }
 

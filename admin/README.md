@@ -75,7 +75,9 @@ BUILD_ADMIN=1 pnpm build        # EdgeOne Pages（Track A）构建到 dist/
 | `PUBLIC_ALLOWED_ORIGIN` | 公开 API 的 CORS 允许来源（博客域名，如 `https://your-blog.example`） |
 | `WECHAT_WORK_WEBHOOK` | 企业微信群机器人 Webhook；构建通知 + 友链申请通知共用 |
 | `FRIEND_APPLY_WEBHOOK` | 可选，覆盖友链申请专用机器人；未设则用 `WECHAT_WORK_WEBHOOK`（一个机器人时无需配此项） |
-| `QINIU_ACCESS_KEY` / `QINIU_SECRET_KEY` | 七牛图床直传 / 列表 / 删除代理用凭据（图床功能启用时需要） |
+
+> 图床凭据（外部图床 Token / EdgeOne-Imgbed 的 PICGO 上传码与访问密码）不在环境变量里，
+> 而是随图床配置存在本站 KV（`image_hosting_config`，登录后台可见），在「系统设置 → 图床配置」中填写。
 
 ## KV 绑定
 
@@ -94,7 +96,7 @@ KV namespace 绑定到 `<your-edgeone-project>` 项目，**绑定的变量名必
 | `/pages` | 页面内容 | about / guestbook 等特殊页面 MDX 编辑 |
 | `/builds` | 构建记录 | CNB 构建状态轮询 |
 | `/site-config/*` | 博客配置 | 站点 / 布局 / 功能 / 内容 / 外观 / 开发者 等配置域 |
-| `/settings` | 系统设置 | 图片上传（七牛 / 仓库静态图 / 外部图床）等系统级配置 |
+| `/settings` | 系统设置 | 图片上传（EdgeOne-Imgbed / 仓库静态图 / 外部图床）与图片管理（EdgeOne-Imgbed）等系统级配置 |
 
 ## 数据通道
 
@@ -158,7 +160,7 @@ node scripts/seed-all.mjs https://admin.example.com <USERNAME> '<PASSWORD>' --fo
 
 - **JWT_SECRET**：更换后所有已登录会话失效，需重新登录；后台与博客公开 API 不共享该密钥。
 - **CNB_TOKEN**：在 CNB 个人设置生成新 token，同步到 EdgeOne 环境变量；旧 token 立即失效。
-- **七牛密钥**：在七牛控制台重置 AK/SK，同步到 EdgeOne 环境变量；图床功能会短暂不可用直到换新。
+- **图床凭据（外部图床 Token / EdgeOne-Imgbed 上传码与访问密码）**：直接改「系统设置 → 图床配置」即可，存于本站 KV，秒级生效。
 - **企微 / 友链 webhook**：在群机器人重新获取 key，替换 `WECHAT_WORK_WEBHOOK`（或 `FRIEND_APPLY_WEBHOOK`）。
 
 ### 验证线上接口

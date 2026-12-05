@@ -10,6 +10,7 @@ import MusicPlayer from "@/components/features/MusicPlayer.astro";
 import {
 	backgroundWallpaper,
 	displaySettingsConfig,
+	profileConfig,
 	siteConfig,
 } from "@/config";
 import { musicPlayerConfig } from "@/config/musicConfig";
@@ -79,10 +80,15 @@ const logoFiles = import.meta.glob<ImageMetadata>(
 	{ import: "default" },
 );
 
+// 跟随个人资料头像：导航栏 Logo 与个人资料（Profile 组件）头像保持一致，亮暗色共用
+const followProfileAvatar = siteConfig.navbar.followProfileAvatar === true;
+// 头像支持 public 相对路径、src 相对路径与远程 URL（见 profileConfig.avatar 注释）
+const profileAvatarSource = followProfileAvatar ? (profileConfig.avatar ?? "") : "";
+
 // 仅 src 目录下的本地图片交给 Astro 优化，public 目录和网络图片直接用原地址
 async function resolveLocalLogo(value: string): Promise<ImageMetadata | null> {
 	if (
-		logoConfig?.type !== "image" ||
+		(!logoIsImage && !followProfileAvatar) ||
 		!value ||
 		value.startsWith("/") ||
 		value.startsWith("http")
@@ -96,8 +102,11 @@ async function resolveLocalLogo(value: string): Promise<ImageMetadata | null> {
 	return file ? await file() : null;
 }
 
-const logoLightValue = logoConfig?.value || "";
-const logoDarkValue = logoConfig?.valueDark || "";
+// followProfileAvatar 开启时亮暗色都改用个人资料头像，忽略 logo.value/valueDark
+const logoLightValue = followProfileAvatar ? profileAvatarSource : logoConfig?.value || "";
+const logoDarkValue = followProfileAvatar
+	? profileAvatarSource
+	: (logoConfig?.valueDark || "");
 const hasDarkLogo = !!logoDarkValue && logoDarkValue !== logoLightValue;
 
 const logoVariants = await Promise.all(
@@ -119,7 +128,12 @@ const logoVariants = await Promise.all(
 				? `${logoBaseClass} ${variant.themeClass}`
 				: logoBaseClass,
 			image: await resolveLocalLogo(variant.value),
-			src: logoConfig?.type === "url" ? variant.value : url(variant.value),
+			// url 类型或跟随的远程头像直接原样输出，其余走站内 url() 解析
+			src:
+				logoConfig?.type === "url" ||
+				(followProfileAvatar && variant.value.startsWith("http"))
+					? variant.value
+					: url(variant.value),
 		})),
 );
 ---
@@ -165,9 +179,9 @@ const logoVariants = await Promise.all(
                     "flex flex-row items-center text-md",
                     siteConfig.navbar.followTheme ? "text-(--primary)" : "dark:text-white text-black"
                 ]} style="font-family: var(--font-active-navbar-title, var(--font-navbar-title, inherit))">
-                                    {logoConfig?.type === "icon" ? (
+                                    {logoConfig?.type === "icon" && !followProfileAvatar ? (
                                         <Icon name={logoConfig.value || "material-symbols:home-pin-outline"} class="navbar-logo text-[1.75rem] mb-1 mr-2" />
-                                    ) : logoIsImage && logoVariants.length > 0 ? (
+                                    ) : (logoIsImage || followProfileAvatar) && logoVariants.length > 0 ? (
                                         logoVariants.map((variant) => variant.image ? (
                                             <Picture
                                                 src={variant.image}
@@ -186,7 +200,7 @@ const logoVariants = await Promise.all(
                                     ) : (
                                         <Icon name="material-symbols:home-pin-outline" class="navbar-logo text-[1.75rem] mb-1 mr-2" />
                                     )}
-                    {navbarTitle}
+                    <span class="navbar-title-signature">{navbarTitle}</span>
                 </div>
             </a>
             <div class:list={[

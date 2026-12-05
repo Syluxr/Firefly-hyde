@@ -63,7 +63,7 @@ import {
 import { friendsApi } from "@/api/friends";
 import { AdminPhotoProvider } from "@/components/AdminPhotoProvider";
 import { BusySpin } from "@/components/BusySpin";
-import { QiniuUpload } from "@/components/QiniuUpload";
+import { ImageUpload } from "@/components/ImageUpload";
 import { useModalProps } from "@/hooks/useModalProps";
 import { usePageShell } from "@/hooks/usePageShell";
 
@@ -100,7 +100,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 	);
 }
 
-// 图片 URL 输入 + 预览；旁挂七牛直传按钮（上传成功回填 URL，图床未启用时按钮置灰）
+// 图片 URL 输入 + 预览；旁挂图床直传按钮（上传成功回填 URL，图床未启用时按钮置灰）
 function ImageUrlField({
 	label,
 	value,
@@ -120,9 +120,9 @@ function ImageUrlField({
 					onChange={onChange}
 					placeholder={placeholder ?? "图片 URL（粘贴或上传）"}
 				/>
-				<QiniuUpload onUploaded={onChange} showUploadList={false}>
+				<ImageUpload onUploaded={onChange} showUploadList={false}>
 					<Button icon={<IconUpload />}>上传</Button>
-				</QiniuUpload>
+				</ImageUpload>
 			</div>
 			{value.trim() ? (
 				<div style={{ marginTop: 8 }}>
